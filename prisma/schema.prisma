@@ -1,0 +1,38 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model BusinessSettings {
+  id            Int      @id @default(1)
+  companyName   String   @default("Oakwood Heating & Plumbing Ltd")
+  logoUrl       String   @default("")
+  phone         String   @default("07700 900412")
+  email         String   @default("quotes@oakwoodheating.co.uk")
+  vatRegistered Boolean  @default(true)
+  vatNumber     String   @default("GB 384 9201 44")
+  defaultTerms  String   @default("Quote valid for 30 days from date of issue. 25% deposit required upon acceptance to schedule works and order materials. Remaining balance due within 7 days of completion. All workmanship guaranteed for 12 months. Prices in GBP (£).")
+  updatedAt     DateTime @updatedAt
+}
+
+model Quote {
+  id              String   @id @default(cuid())
+  quoteNumber     String   @unique
+  customerName    String
+  customerAddress String   @default("")
+  customerEmail   String   @default("")
+  customerPhone   String   @default("")
+  jobTitle        String
+  scopeSummary    String   @default("")
+  lineItems       String   @default("[]")
+  subtotal        Float    @default(0)
+  vatAmount       Float    @default(0)
+  total           Float    @default(0)
+  status          String   @default("DRAFT")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
