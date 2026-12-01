@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Sparkles,
   Mic,
+  Square,
   Plus,
   Trash2,
   Save,
@@ -12,6 +13,8 @@ import {
   Wrench,
   CheckCircle2,
   Loader2,
+  AlertTriangle,
+  X,
 } from "lucide-react";
 import {
   calculateQuoteTotals,
@@ -21,6 +24,7 @@ import {
 } from "@/lib/defaults";
 import type {
   BusinessSettingsData,
+  GeneratedQuotePayload,
   LineItem,
   LineItemCategory,
   QuoteRecord,
@@ -36,12 +40,33 @@ function createEmptyLineItem(): LineItem {
   return {
     id: `li-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     description: "",
-    category: "LABOUR",
+    category: "Labour",
     quantity: 1,
-    unit: "unit",
+    unit: "hrs",
     unitPrice: 0,
     total: 0,
   };
+}
+
+function formatTimer(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+      } else {
+        reject(new Error("Could not encode recorded audio."));
+      }
+    };
+    reader.onerror = () => reject(new Error("Failed to read audio recording."));
+    reader.readAsDataURL(blob);
+  });
 }
 
 export function NewQuoteView({
@@ -57,14 +82,238 @@ export function NewQuoteView({
   const [jobTitle, setJobTitle] = useState("");
   const [scopeSummary, setScopeSummary] = useState("");
   const [lineItems, setLineItems] = useState<LineItem[]>([createEmptyLineItem()]);
+
   const [isSaving, setIsSaving] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [aiDrafted, setAiDrafted] = useState(false);
+
+  // Voice recording state
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [micError, setMicError] = useState<string | null>(null);
+
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<number | null>(null);
+  const cancelRecordingRef = useRef(false);
+  const quoteFormSectionRef = useRef<HTMLDivElement | null>(null);
 
   const { subtotal, vatAmount, total } = calculateQuoteTotals(
     lineItems,
     settings.vatRegistered
   );
 
-  const handleLoadSample = () => {
+  // Clean up mic stream and interval on unmount
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) window.clearInterval(timerRef.current);
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+      }
+    };
+  }, []);
+
+  const applyGeneratedQuote = (data: GeneratedQuotePayload) => {
+    if (data.customerName) setCustomerName(data.customerName);
+    if (data.customerAddress) setCustomerAddress(data.customerAddress);
+    if (data.customerEmail) setCustomerEmail(data.customerEmail);
+    if (data.customerPhone) setCustomerPhone(data.customerPhone);
+    if (data.jobTitle) setJobTitle(data.jobTitle);
+    if (data.scopeSummary) setScopeSummary(data.scopeSummary);
+    if (Array.isArray(data.lineItems) && data.lineItems.length > 0) {
+      setLineItems(data.lineItems);
+    }
+    setAiDrafted(true);
+    onNotify(
+      `Quote drafted with ${data.lineItems.length} itemised lines. Review & save below.`,
+      "success"
+    );
+    window.setTimeout(() => {
+      quoteFormSectionRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }, 120);
+  };
+
+  const callGenerateQuoteApi = async (payload: {
+    notes?: string;
+    audioBase64?: string;
+    mimeType?: string;
+  }) => {
+    setIsGenerating(true);
+    setMicError(null);
+    try {
+      const response = await fetch("/api/generate-quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...payload,
+          businessSettings: settings,
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to generate quote with AI");
+      }
+
+      applyGeneratedQuote(data as GeneratedQuotePayload);
+    } catch (error) {
+      onNotify(
+        error instanceof Error
+          ? error.message
+          : "AI quote generation failed. Please try again.",
+        "error"
+      );
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleGenerateFromText = async () => {
+    if (!rawNotes.trim()) {
+      onNotify("Type or paste rough job notes first, or record a voice note.", "error");
+      return;
+    }
+    await callGenerateQuoteApi({ notes: rawNotes.trim() });
+  };
+
+  const stopMediaTracks = () => {
+    if (timerRef.current) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+  };
+
+  const handleStartRecording = async () => {
+    setMicError(null);
+
+    if (
+      typeof window === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      const msg =
+        "Voice recording is not supported in this browser. Type or dictate into the Job Notes box instead.";
+      setMicError(msg);
+      onNotify(msg, "error");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+
+      const preferredTypes = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+        "audio/ogg;codecs=opus",
+      ];
+      const supportedType =
+        preferredTypes.find((type) => MediaRecorder.isTypeSupported(type)) || "";
+
+      const recorder = supportedType
+        ? new MediaRecorder(stream, { mimeType: supportedType })
+        : new MediaRecorder(stream);
+
+      audioChunksRef.current = [];
+      cancelRecordingRef.current = false;
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        stopMediaTracks();
+        setIsRecording(false);
+
+        if (cancelRecordingRef.current) {
+          audioChunksRef.current = [];
+          return;
+        }
+
+        const mimeType = recorder.mimeType || supportedType || "audio/webm";
+        const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
+        audioChunksRef.current = [];
+
+        if (audioBlob.size < 100) {
+          onNotify("Recording was too short. Please try again.", "error");
+          return;
+        }
+
+        try {
+          const audioBase64 = await blobToBase64(audioBlob);
+          await callGenerateQuoteApi({
+            audioBase64,
+            mimeType,
+            notes: rawNotes.trim() || undefined,
+          });
+        } catch (err) {
+          onNotify(
+            err instanceof Error ? err.message : "Could not process voice note.",
+            "error"
+          );
+        }
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start(250);
+      setRecordingSeconds(0);
+      setIsRecording(true);
+      timerRef.current = window.setInterval(() => {
+        setRecordingSeconds((prev) => prev + 1);
+      }, 1000);
+    } catch (error) {
+      stopMediaTracks();
+      setIsRecording(false);
+      const isDenied =
+        error instanceof DOMException &&
+        (error.name === "NotAllowedError" ||
+          error.name === "PermissionDeniedError");
+      const msg = isDenied
+        ? "Microphone permission was denied. Allow mic access in your browser settings, or type your notes below."
+        : "Could not access microphone. You can still type or paste rough job notes below.";
+      setMicError(msg);
+      onNotify(msg, "error");
+    }
+  };
+
+  const handleStopAndGenerate = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      cancelRecordingRef.current = false;
+      mediaRecorderRef.current.stop();
+    }
+  };
+
+  const handleCancelRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      cancelRecordingRef.current = true;
+      mediaRecorderRef.current.stop();
+    } else {
+      stopMediaTracks();
+      setIsRecording(false);
+    }
+    onNotify("Voice recording cancelled.", "info");
+  };
+
+  const handleLoadSampleNotes = () => {
+    setRawNotes(SAMPLE_JOB_NOTES);
+    onNotify(
+      "Loaded sample UK site notes — tap 'Generate Quote with AI' to extract!",
+      "info"
+    );
+  };
+
+  const handleLoadFullSample = () => {
     setRawNotes(SAMPLE_JOB_NOTES);
     setCustomerName("Mrs Sarah Jenkins");
     setCustomerAddress("42 Maple Close, Bristol BS8 4RT");
@@ -80,11 +329,7 @@ export function NewQuoteView({
         id: `li-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       }))
     );
-    onNotify("Loaded sample UK boiler swap quote", "info");
-  };
-
-  const handlePhase2Action = (feature: string) => {
-    onNotify(`${feature} will be connected to Gemini 2.5 Flash in Phase 2.`, "info");
+    onNotify("Loaded full sample UK boiler swap quote", "info");
   };
 
   const updateLineItem = (
@@ -104,13 +349,19 @@ export function NewQuoteView({
     );
   };
 
-  const addLineItem = (category: LineItemCategory = "MATERIALS") => {
+  const addLineItem = (category: LineItemCategory = "Materials") => {
+    const unit =
+      category === "Labour"
+        ? "hrs"
+        : category === "Callout"
+          ? "visit"
+          : "unit";
     setLineItems((prev) => [
       ...prev,
       {
         ...createEmptyLineItem(),
         category,
-        unit: category === "LABOUR" ? "hrs" : "unit",
+        unit,
       },
     ]);
   };
@@ -131,6 +382,8 @@ export function NewQuoteView({
     setJobTitle("");
     setScopeSummary("");
     setLineItems([createEmptyLineItem()]);
+    setAiDrafted(false);
+    setMicError(null);
   };
 
   const handleSaveQuote = async (e: React.FormEvent) => {
@@ -186,32 +439,42 @@ export function NewQuoteView({
             New Trade Quote
           </h1>
           <p className="mt-1 text-sm text-slate-400">
-            Jot rough site notes or enter itemised costs. Prices calculated in GBP
+            Speak a voice note or paste rough site notes to draft an itemised GBP quote
             {settings.vatRegistered ? " + 20% UK VAT." : " (No VAT)."}
           </p>
         </div>
-        <button
-          type="button"
-          id="btn-load-sample-job"
-          onClick={handleLoadSample}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:border-amber-500/50 hover:bg-slate-800 hover:text-amber-300 active:scale-[0.99]"
-        >
-          <FileText className="h-4 w-4 text-amber-400" />
-          Load UK Sample Job
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            id="btn-load-sample-notes"
+            onClick={handleLoadSampleNotes}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-amber-500/50 hover:text-amber-300"
+          >
+            <FileText className="h-3.5 w-3.5 text-amber-400" />
+            Sample Notes
+          </button>
+          <button
+            type="button"
+            id="btn-load-sample-job"
+            onClick={handleLoadFullSample}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-xs font-semibold text-slate-300 transition hover:border-slate-600 hover:text-white"
+          >
+            Fill Full Example
+          </button>
+        </div>
       </div>
 
-      {/* Section 1: Quick Site Notes / Voice Capture (Phase 2 AI Entry Point) */}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-lg shadow-black/20">
+      {/* Section 1: AI Voice & Site Notes Engine */}
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/95 p-5 shadow-lg shadow-black/25">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-amber-400" />
             <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
-              Rough Job Notes / Voice Transcript
+              AI Quote Extractor (Voice or Notes)
             </h2>
           </div>
-          <span className="rounded-md bg-slate-800 px-2 py-0.5 font-mono text-[11px] font-medium text-amber-400 border border-slate-700">
-            Gemini 2.5 Flash • Phase 2
+          <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-300">
+            Gemini 2.5 Flash Live
           </span>
         </div>
 
@@ -219,35 +482,125 @@ export function NewQuoteView({
           id="input-raw-notes"
           rows={4}
           value={rawNotes}
+          disabled={isGenerating}
           onChange={(e) => setRawNotes(e.target.value)}
-          placeholder="e.g. Swap old 18yr boiler for Worcester 4000 30kW combi at 42 Maple Close, add magnetic filter, Hive stat, flush system, 2 days labour..."
-          className="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/20"
+          placeholder="Paste rough notes from site, e.g. 'Swap old Ideal boiler for Worcester 4000 30kW combi for Mrs Jenkins at 42 Maple Close BS8 4RT, magnetic filter, Hive stat, flush, 2 days labour @ £420/day + £65 callout'..."
+          className="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/20 disabled:opacity-60"
         />
 
-        <div className="mt-3 flex flex-col gap-2.5 sm:flex-row">
-          <button
-            type="button"
-            id="btn-voice-capture"
-            onClick={() => handlePhase2Action("Voice recording & transcription")}
-            className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm font-semibold text-slate-200 transition hover:border-slate-600 hover:bg-slate-700/80"
-          >
-            <Mic className="h-4 w-4 text-amber-400" />
-            Record Voice Note
-          </button>
-          <button
-            type="button"
-            id="btn-ai-generate"
-            onClick={() => handlePhase2Action("AI itemised quote generation")}
-            className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-amber-500/15 border border-amber-500/40 px-4 py-3 text-sm font-semibold text-amber-300 transition hover:bg-amber-500/25"
-          >
-            <Sparkles className="h-4 w-4" />
-            Auto-Draft Quote with AI
-          </button>
-        </div>
+        {/* Active Recording Banner */}
+        {isRecording && (
+          <div className="mt-3 flex flex-col gap-3 rounded-xl border border-rose-500/40 bg-rose-950/30 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <span className="relative flex h-3 w-3">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" />
+                <span className="relative inline-flex h-3 w-3 rounded-full bg-rose-500" />
+              </span>
+              <div>
+                <p className="text-sm font-bold text-rose-200">
+                  Recording Voice Note…{" "}
+                  <span className="font-mono text-white tabular-nums">
+                    {formatTimer(recordingSeconds)}
+                  </span>
+                </p>
+                <p className="text-xs text-rose-300/80">
+                  Describe the customer, work required, materials, and labour days/hours.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                id="btn-cancel-recording"
+                onClick={handleCancelRecording}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-xs font-semibold text-slate-300 transition hover:bg-slate-800"
+              >
+                <X className="h-3.5 w-3.5" />
+                Cancel
+              </button>
+              <button
+                type="button"
+                id="btn-stop-generate"
+                onClick={handleStopAndGenerate}
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-rose-400 sm:flex-initial"
+              >
+                <Square className="h-3.5 w-3.5 fill-current" />
+                Stop &amp; Generate
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Microphone Fallback Warning */}
+        {micError && (
+          <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+            <span>{micError}</span>
+          </div>
+        )}
+
+        {/* Primary Voice & AI Action Buttons */}
+        {!isRecording && (
+          <div className="mt-3.5 flex flex-col gap-2.5 sm:flex-row">
+            <button
+              type="button"
+              id="btn-voice-capture"
+              disabled={isGenerating}
+              onClick={handleStartRecording}
+              className="inline-flex flex-1 items-center justify-center gap-2.5 rounded-xl border border-slate-700 bg-slate-800 px-4 py-3.5 text-sm font-bold text-white transition hover:border-amber-500/60 hover:bg-slate-700/90 active:scale-[0.99] disabled:opacity-50"
+            >
+              <Mic className="h-4 w-4 text-amber-400" />
+              Record Voice Note
+            </button>
+            <button
+              type="button"
+              id="btn-ai-generate"
+              disabled={isGenerating || !rawNotes.trim()}
+              onClick={handleGenerateFromText}
+              className="inline-flex flex-1 items-center justify-center gap-2.5 rounded-xl bg-amber-500 px-5 py-3.5 text-sm font-extrabold text-slate-950 shadow-md shadow-amber-500/20 transition hover:bg-amber-400 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isGenerating ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Drafting with Gemini 2.5 Flash…
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-4 w-4" />
+                  Generate Quote with AI
+                </>
+              )}
+            </button>
+          </div>
+        )}
       </section>
 
+      {/* AI Drafted Confirmation Banner */}
+      {aiDrafted && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+            <span>
+              <strong>AI draft populated.</strong> Check quantities, unit prices, and
+              customer details below before saving.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAiDrafted(false)}
+            aria-label="Dismiss AI draft notice"
+            className="text-emerald-300/70 hover:text-emerald-200"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
       {/* Section 2: Customer & Job Overview */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div
+        ref={quoteFormSectionRef}
+        className="grid gap-6 scroll-mt-20 lg:grid-cols-2"
+      >
         {/* Customer Details */}
         <section className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-lg shadow-black/20">
           <div className="mb-4 flex items-center gap-2">
@@ -281,7 +634,7 @@ export function NewQuoteView({
                 htmlFor="input-customer-address"
                 className="mb-1.5 block text-xs font-medium text-slate-400"
               >
-                Site Address & Postcode
+                Site Address &amp; Postcode
               </label>
               <input
                 id="input-customer-address"
@@ -384,11 +737,11 @@ export function NewQuoteView({
           <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
             Itemised Breakdown
           </h2>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               id="btn-add-materials"
-              onClick={() => addLineItem("MATERIALS")}
+              onClick={() => addLineItem("Materials")}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-amber-500/50 hover:text-amber-300"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -397,11 +750,20 @@ export function NewQuoteView({
             <button
               type="button"
               id="btn-add-labour"
-              onClick={() => addLineItem("LABOUR")}
+              onClick={() => addLineItem("Labour")}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-amber-500/50 hover:text-amber-300"
             >
               <Plus className="h-3.5 w-3.5" />
               Labour
+            </button>
+            <button
+              type="button"
+              id="btn-add-callout"
+              onClick={() => addLineItem("Callout")}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-amber-500/50 hover:text-amber-300"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Callout
             </button>
           </div>
         </div>
@@ -432,9 +794,10 @@ export function NewQuoteView({
                         }
                         className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-300 focus:border-amber-400 focus:outline-none"
                       >
-                        <option value="MATERIALS">Materials</option>
-                        <option value="LABOUR">Labour</option>
-                        <option value="OTHER">Plant / Other</option>
+                        <option value="Materials">Materials</option>
+                        <option value="Labour">Labour</option>
+                        <option value="Callout">Callout</option>
+                        <option value="Other">Other</option>
                       </select>
                       <button
                         type="button"

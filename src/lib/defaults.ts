@@ -22,7 +22,7 @@ export const SAMPLE_LINE_ITEMS: LineItem[] = [
   {
     id: "sample-1",
     description: "Worcester Bosch Greenstar 4000 30kW Combi Boiler & Flue Kit",
-    category: "MATERIALS",
+    category: "Materials",
     quantity: 1,
     unit: "unit",
     unitPrice: 1280,
@@ -31,7 +31,7 @@ export const SAMPLE_LINE_ITEMS: LineItem[] = [
   {
     id: "sample-2",
     description: "Adey MagnaClean Pro2 Magnetic Filter & Hive Mini Smart Thermostat",
-    category: "MATERIALS",
+    category: "Materials",
     quantity: 1,
     unit: "set",
     unitPrice: 245,
@@ -40,7 +40,7 @@ export const SAMPLE_LINE_ITEMS: LineItem[] = [
   {
     id: "sample-3",
     description: "Copper pipework, fittings, condensate run & chemical flush inhibitor",
-    category: "MATERIALS",
+    category: "Materials",
     quantity: 1,
     unit: "lot",
     unitPrice: 165,
@@ -49,7 +49,7 @@ export const SAMPLE_LINE_ITEMS: LineItem[] = [
   {
     id: "sample-4",
     description: "Installation labour (Gas Safe registered engineer + mate), commissioning & disposal of old unit",
-    category: "LABOUR",
+    category: "Labour",
     quantity: 2,
     unit: "days",
     unitPrice: 420,

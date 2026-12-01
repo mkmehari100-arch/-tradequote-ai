@@ -1,6 +1,6 @@
 export type QuoteStatus = "DRAFT" | "SENT" | "ACCEPTED" | "DECLINED";
 
-export type LineItemCategory = "LABOUR" | "MATERIALS" | "OTHER";
+export type LineItemCategory = "Labour" | "Materials" | "Callout" | "Other";
 
 export interface LineItem {
   id: string;
@@ -40,4 +40,14 @@ export interface QuoteRecord {
   status: QuoteStatus;
   createdAt: string;
   updatedAt?: string;
+}
+
+export interface GeneratedQuotePayload {
+  customerName: string;
+  customerAddress: string;
+  customerEmail: string;
+  customerPhone: string;
+  jobTitle: string;
+  scopeSummary: string;
+  lineItems: LineItem[];
 }

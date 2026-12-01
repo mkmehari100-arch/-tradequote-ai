@@ -107,6 +107,19 @@ export async function POST(request: Request) {
       );
     }
 
+    const normalizeCategory = (cat?: string): LineItem["category"] => {
+      switch ((cat || "").toLowerCase()) {
+        case "labour":
+          return "Labour";
+        case "materials":
+          return "Materials";
+        case "callout":
+          return "Callout";
+        default:
+          return "Other";
+      }
+    };
+
     const rawItems: LineItem[] = Array.isArray(body.lineItems)
       ? body.lineItems.map((item: Partial<LineItem>, index: number) => {
           const quantity = Number(item.quantity ?? 1);
@@ -114,12 +127,7 @@ export async function POST(request: Request) {
           return {
             id: String(item.id || `item-${Date.now()}-${index}`),
             description: String(item.description ?? "").trim(),
-            category:
-              item.category === "LABOUR" ||
-              item.category === "MATERIALS" ||
-              item.category === "OTHER"
-                ? item.category
-                : "MATERIALS",
+            category: normalizeCategory(item.category),
             quantity: Number.isFinite(quantity) && quantity >= 0 ? quantity : 1,
             unit: String(item.unit ?? "unit").trim() || "unit",
             unitPrice: Number.isFinite(unitPrice) && unitPrice >= 0 ? unitPrice : 0,
