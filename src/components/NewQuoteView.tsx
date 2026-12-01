@@ -9,6 +9,7 @@ import {
   Trash2,
   Save,
   FileText,
+  FileOutput,
   User,
   Wrench,
   CheckCircle2,
@@ -32,7 +33,8 @@ import type {
 
 interface NewQuoteViewProps {
   settings: BusinessSettingsData;
-  onQuoteCreated: (quote: QuoteRecord) => void;
+  onQuoteCreated: (quote: QuoteRecord, openExport?: boolean) => void;
+  onPreviewQuote: (quote: QuoteRecord) => void;
   onNotify: (message: string, type?: "success" | "info" | "error") => void;
 }
 
@@ -72,6 +74,7 @@ function blobToBase64(blob: Blob): Promise<string> {
 export function NewQuoteView({
   settings,
   onQuoteCreated,
+  onPreviewQuote,
   onNotify,
 }: NewQuoteViewProps) {
   const [rawNotes, setRawNotes] = useState("");
@@ -386,8 +389,34 @@ export function NewQuoteView({
     setMicError(null);
   };
 
-  const handleSaveQuote = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handlePreviewDraft = () => {
+    const cleanedItems = lineItems.filter((item) => item.description.trim() !== "");
+    if (!jobTitle.trim() && cleanedItems.length === 0) {
+      onNotify("Add a job title or generate a quote with AI before previewing.", "error");
+      return;
+    }
+
+    const draftPreview: QuoteRecord = {
+      id: "draft-preview",
+      quoteNumber: "DRAFT-PREVIEW",
+      customerName: customerName.trim() || "Valued Customer",
+      customerAddress: customerAddress.trim(),
+      customerPhone: customerPhone.trim(),
+      customerEmail: customerEmail.trim(),
+      jobTitle: jobTitle.trim() || "Trade Quotation",
+      scopeSummary: scopeSummary.trim(),
+      lineItems: cleanedItems,
+      subtotal,
+      vatAmount,
+      total,
+      status: "DRAFT",
+      createdAt: new Date().toISOString(),
+    };
+
+    onPreviewQuote(draftPreview);
+  };
+
+  const persistQuote = async (openExport: boolean) => {
     if (!customerName.trim() || !jobTitle.trim()) {
       onNotify("Please enter both a Customer Name and Job Title.", "error");
       return;
@@ -419,7 +448,7 @@ export function NewQuoteView({
       }
 
       handleReset();
-      onQuoteCreated(data);
+      onQuoteCreated(data, openExport);
     } catch (error) {
       onNotify(
         error instanceof Error ? error.message : "Could not save quote",
@@ -428,6 +457,11 @@ export function NewQuoteView({
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleSaveQuote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await persistQuote(false);
   };
 
   return (
@@ -914,20 +948,30 @@ export function NewQuoteView({
             </div>
           </div>
 
-          <div className="flex flex-col gap-2.5 sm:flex-row">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:justify-end">
             <button
               type="button"
               id="btn-clear-quote"
               onClick={handleReset}
-              className="rounded-xl border border-slate-700 bg-slate-800 px-5 py-3.5 text-sm font-semibold text-slate-300 transition hover:bg-slate-700"
+              className="rounded-xl border border-slate-700 bg-slate-800 px-4 py-3.5 text-sm font-semibold text-slate-300 transition hover:bg-slate-700"
             >
               Clear
             </button>
             <button
-              type="submit"
-              id="btn-save-quote"
+              type="button"
+              id="btn-preview-export-draft"
+              onClick={handlePreviewDraft}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-3.5 text-sm font-bold text-amber-300 transition hover:bg-amber-500/25 active:scale-[0.99]"
+            >
+              <FileOutput className="h-4 w-4" />
+              Preview &amp; Export
+            </button>
+            <button
+              type="button"
+              id="btn-save-and-export-quote"
               disabled={isSaving}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 px-6 py-3.5 text-sm font-bold text-slate-950 shadow-md shadow-amber-500/20 transition hover:bg-amber-400 active:scale-[0.99] disabled:opacity-60"
+              onClick={() => persistQuote(true)}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 px-5 py-3.5 text-sm font-extrabold text-slate-950 shadow-md shadow-amber-500/20 transition hover:bg-amber-400 active:scale-[0.99] disabled:opacity-60"
             >
               {isSaving ? (
                 <>
@@ -937,7 +981,7 @@ export function NewQuoteView({
               ) : (
                 <>
                   <Save className="h-4 w-4" />
-                  Save Quote Draft
+                  Save &amp; Export PDF
                 </>
               )}
             </button>

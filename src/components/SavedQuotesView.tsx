@@ -10,6 +10,7 @@ import {
   Phone,
   Mail,
   FileText,
+  FileOutput,
   Plus,
 } from "lucide-react";
 import { formatGBP, formatUKDate } from "@/lib/defaults";
@@ -19,6 +20,7 @@ interface SavedQuotesViewProps {
   quotes: QuoteRecord[];
   onStatusChange: (id: string, status: QuoteStatus) => Promise<void>;
   onDeleteQuote: (id: string) => Promise<void>;
+  onPreviewQuote: (quote: QuoteRecord) => void;
   onNewQuoteClick: () => void;
 }
 
@@ -41,6 +43,7 @@ export function SavedQuotesView({
   quotes,
   onStatusChange,
   onDeleteQuote,
+  onPreviewQuote,
   onNewQuoteClick,
 }: SavedQuotesViewProps) {
   const [search, setSearch] = useState("");
@@ -267,26 +270,37 @@ export function SavedQuotesView({
                   </div>
 
                   {/* Card Footer Controls */}
-                  <div className="mt-4 flex items-center justify-between border-t border-slate-800/80 pt-3">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedId(isExpanded ? null : quote.id)
-                      }
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 transition hover:text-amber-400"
-                    >
-                      {isExpanded ? (
-                        <>
-                          <ChevronUp className="h-4 w-4" />
-                          Hide Breakdown
-                        </>
-                      ) : (
-                        <>
-                          <ChevronDown className="h-4 w-4" />
-                          View Breakdown ({quote.lineItems.length} items)
-                        </>
-                      )}
-                    </button>
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => onPreviewQuote(quote)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-300 transition hover:bg-amber-500/25"
+                      >
+                        <FileOutput className="h-3.5 w-3.5" />
+                        Preview &amp; Export
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedId(isExpanded ? null : quote.id)
+                        }
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 transition hover:text-amber-400"
+                      >
+                        {isExpanded ? (
+                          <>
+                            <ChevronUp className="h-4 w-4" />
+                            Hide Breakdown
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="h-4 w-4" />
+                            Breakdown ({quote.lineItems.length})
+                          </>
+                        )}
+                      </button>
+                    </div>
 
                     <button
                       type="button"

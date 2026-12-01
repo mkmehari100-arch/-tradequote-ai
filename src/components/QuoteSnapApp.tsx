@@ -13,6 +13,7 @@ import {
 import { NewQuoteView } from "./NewQuoteView";
 import { SavedQuotesView } from "./SavedQuotesView";
 import { BusinessSettingsView } from "./BusinessSettingsView";
+import { QuoteExportModal } from "./QuoteExportModal";
 import type {
   BusinessSettingsData,
   QuoteRecord,
@@ -38,6 +39,7 @@ export function QuoteSnapApp({
   const [activeTab, setActiveTab] = useState<ActiveTab>("new");
   const [settings, setSettings] = useState<BusinessSettingsData>(initialSettings);
   const [quotes, setQuotes] = useState<QuoteRecord[]>(initialQuotes);
+  const [exportingQuote, setExportingQuote] = useState<QuoteRecord | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const notify = useCallback(
@@ -50,9 +52,12 @@ export function QuoteSnapApp({
     []
   );
 
-  const handleQuoteCreated = (quote: QuoteRecord) => {
+  const handleQuoteCreated = (quote: QuoteRecord, openExport = false) => {
     setQuotes((prev) => [quote, ...prev]);
     setActiveTab("saved");
+    if (openExport) {
+      setExportingQuote(quote);
+    }
     notify(`Saved ${quote.quoteNumber} for ${quote.customerName}`, "success");
   };
 
@@ -106,7 +111,7 @@ export function QuoteSnapApp({
   return (
     <div className="min-h-screen bg-[#0b1120] text-slate-100 flex flex-col">
       {/* Sticky Top Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#0b1120]/95 backdrop-blur-md">
+      <header className="no-print sticky top-0 z-30 border-b border-slate-800/90 bg-[#0b1120]/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500 text-slate-950 shadow-sm shadow-amber-500/30">
@@ -142,7 +147,7 @@ export function QuoteSnapApp({
       </header>
 
       {/* Main Content Area with Desktop Sidebar */}
-      <div className="mx-auto flex w-full max-w-6xl flex-1 gap-8 px-4 pt-6 pb-24 sm:px-6 md:pb-10">
+      <div className="no-print mx-auto flex w-full max-w-6xl flex-1 gap-8 px-4 pt-6 pb-24 sm:px-6 md:pb-10">
         {/* Desktop Navigation Rail */}
         <aside className="hidden w-60 shrink-0 md:block">
           <nav
@@ -191,6 +196,7 @@ export function QuoteSnapApp({
             <NewQuoteView
               settings={settings}
               onQuoteCreated={handleQuoteCreated}
+              onPreviewQuote={setExportingQuote}
               onNotify={notify}
             />
           )}
@@ -199,6 +205,7 @@ export function QuoteSnapApp({
               quotes={quotes}
               onStatusChange={handleStatusChange}
               onDeleteQuote={handleDeleteQuote}
+              onPreviewQuote={setExportingQuote}
               onNewQuoteClick={() => setActiveTab("new")}
             />
           )}
@@ -215,7 +222,7 @@ export function QuoteSnapApp({
       {/* Mobile Fixed Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-800 bg-[#0b1120]/95 backdrop-blur-md md:hidden"
+        className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-slate-800 bg-[#0b1120]/95 backdrop-blur-md md:hidden"
       >
         <div className="grid grid-cols-3">
           {navItems.map((item) => {
@@ -249,11 +256,21 @@ export function QuoteSnapApp({
         </div>
       </nav>
 
+      {/* A4 Quote Preview & Export Modal */}
+      {exportingQuote && (
+        <QuoteExportModal
+          quote={exportingQuote}
+          settings={settings}
+          onClose={() => setExportingQuote(null)}
+          onNotify={notify}
+        />
+      )}
+
       {/* Toast Notification */}
       {toast && (
         <div
           role="status"
-          className="fixed bottom-20 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 md:bottom-6"
+          className="no-print fixed bottom-20 left-1/2 z-[60] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 md:bottom-6"
         >
           <div
             className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm font-medium shadow-xl ${
