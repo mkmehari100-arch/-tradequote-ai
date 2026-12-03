@@ -535,7 +535,7 @@ export function NewQuoteView({
       </div>
 
       {/* Section 1: AI Voice & Site Notes Engine */}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/95 p-5 shadow-lg shadow-black/25">
+      <section className="glass-panel-elevated rounded-2xl p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-amber-400" />
@@ -560,12 +560,20 @@ export function NewQuoteView({
 
         {/* Active Recording Banner */}
         {isRecording && (
-          <div className="mt-3 flex flex-col gap-3 rounded-xl border border-rose-500/40 bg-rose-950/30 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mt-3 flex flex-col gap-3 rounded-xl border border-rose-500/40 bg-rose-950/35 p-3.5 backdrop-blur-md sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3">
-              <span className="relative flex h-3 w-3">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" />
-                <span className="relative inline-flex h-3 w-3 rounded-full bg-rose-500" />
-              </span>
+              <div className="flex h-8 items-center gap-0.5 px-1">
+                {[0.45, 1, 0.65, 0.9, 0.5, 0.85].map((h, i) => (
+                  <span
+                    key={i}
+                    className="voice-bar w-1 rounded-full bg-rose-400"
+                    style={{
+                      height: `${Math.round(h * 22)}px`,
+                      animationDelay: `${i * 0.12}s`,
+                    }}
+                  />
+                ))}
+              </div>
               <div>
                 <p className="text-sm font-bold text-rose-200">
                   Recording Voice Note…{" "}
@@ -672,7 +680,7 @@ export function NewQuoteView({
         className="grid gap-6 scroll-mt-20 lg:grid-cols-2"
       >
         {/* Customer Details */}
-        <section className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-lg shadow-black/20">
+        <section className="glass-panel rounded-2xl p-5">
           <div className="mb-4 flex items-center gap-2">
             <User className="h-4 w-4 text-amber-400" />
             <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
@@ -754,7 +762,7 @@ export function NewQuoteView({
         </section>
 
         {/* Job Scope */}
-        <section className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-lg shadow-black/20">
+        <section className="glass-panel rounded-2xl p-5">
           <div className="mb-4 flex items-center gap-2">
             <Wrench className="h-4 w-4 text-amber-400" />
             <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
@@ -802,7 +810,7 @@ export function NewQuoteView({
       </div>
 
       {/* Section 3: Itemised Line Items */}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-lg shadow-black/20">
+      <section className="glass-panel rounded-2xl p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
             Itemised Breakdown
@@ -959,7 +967,7 @@ export function NewQuoteView({
       </section>
 
       {/* Section 4: UK VAT Summary & Save Action */}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/95 p-5 shadow-lg shadow-black/25">
+      <section className="glass-panel-elevated rounded-2xl p-5">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div className="space-y-1.5 text-sm sm:min-w-[260px]">
             <div className="flex items-center justify-between gap-8 text-slate-400">

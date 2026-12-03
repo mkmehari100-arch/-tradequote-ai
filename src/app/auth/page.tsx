@@ -50,7 +50,7 @@ function AuthFormInner() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#0b1120] px-4 py-10 text-slate-100">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#06090F] px-4 py-10 text-slate-100">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center">
           <Link href="/" className="inline-flex items-center gap-2.5">
@@ -214,7 +214,7 @@ export default function AuthPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#0b1120] text-sm text-slate-400">
+        <div className="flex min-h-screen items-center justify-center bg-[#06090F] text-sm text-slate-400">
           Loading…
         </div>
       }

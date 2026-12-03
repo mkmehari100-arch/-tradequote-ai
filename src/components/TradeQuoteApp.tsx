@@ -162,7 +162,7 @@ export function TradeQuoteApp({
   const guestRemaining = Math.max(0, GUEST_QUOTES_LIMIT - guestUses);
 
   return (
-    <div className="min-h-screen bg-[#0b1120] text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-[#06090F] text-slate-100 flex flex-col">
       {isGuest && (
         <div className="no-print border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
@@ -184,7 +184,7 @@ export function TradeQuoteApp({
         </div>
       )}
 
-      <header className="no-print sticky top-0 z-30 border-b border-slate-800/90 bg-[#0b1120]/95 backdrop-blur-md">
+      <header className="no-print sticky top-0 z-30 border-b border-slate-800/90 bg-[#06090F]/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <Link href="/" className="flex items-center gap-3 min-w-0">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-slate-950 shadow-sm shadow-amber-500/30">
@@ -398,7 +398,7 @@ export function TradeQuoteApp({
 
       <nav
         aria-label="Mobile navigation"
-        className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-slate-800 bg-[#0b1120]/95 backdrop-blur-md md:hidden"
+        className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-slate-800 bg-[#06090F]/95 backdrop-blur-md md:hidden"
       >
         <div className="grid grid-cols-3">
           {navItems.map((item) => {
@@ -459,12 +459,12 @@ export function TradeQuoteApp({
           className="no-print fixed bottom-20 left-1/2 z-[60] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 md:bottom-6"
         >
           <div
-            className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm font-medium shadow-xl ${
+            className={`flex items-center gap-2.5 rounded-2xl border px-4 py-3 text-sm font-medium shadow-2xl shadow-black/70 backdrop-blur-xl ${
               toast.type === "error"
-                ? "border-rose-500/40 bg-slate-900 text-rose-200"
+                ? "border-rose-500/40 bg-[#06090F]/90 text-rose-200"
                 : toast.type === "info"
-                  ? "border-amber-500/40 bg-slate-900 text-amber-200"
-                  : "border-emerald-500/40 bg-slate-900 text-emerald-200"
+                  ? "border-amber-500/40 bg-[#06090F]/90 text-amber-200"
+                  : "border-emerald-500/40 bg-[#06090F]/90 text-emerald-200"
             }`}
           >
             {toast.type === "error" ? (

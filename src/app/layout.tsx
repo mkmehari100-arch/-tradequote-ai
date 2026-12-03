@@ -1,27 +1,40 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import {
+  Plus_Jakarta_Sans,
+  Instrument_Serif,
+  JetBrains_Mono,
+} from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const plusJakarta = Plus_Jakarta_Sans({
+  variable: "--font-plus-jakarta",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const instrumentSerif = Instrument_Serif({
+  variable: "--font-instrument-serif",
   subsets: ["latin"],
+  weight: ["400"],
+  style: ["normal", "italic"],
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains-mono",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
 });
 
 export const metadata: Metadata = {
   title: "TradeQuote AI — Voice-to-PDF Quotes for UK Tradespeople",
   description:
-    "Turn a 20-second voice note into a branded A4 PDF quote from your van. Built for UK plumbers, electricians, builders, and roofers with automatic 20% VAT.",
+    "Turn a 20-second voice note into a branded A4 PDF quote from your van. Built for Gas Safe, NICEIC & FMB UK tradespeople with automatic 20% VAT.",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0b1120",
+  themeColor: "#06090F",
 };
 
 export default function RootLayout({
@@ -32,9 +45,9 @@ export default function RootLayout({
   return (
     <html
       lang="en-GB"
-      className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
+      className={`${plusJakarta.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable} dark h-full antialiased scroll-smooth`}
     >
-      <body className="min-h-full bg-[#0b1120] text-slate-100 font-sans selection:bg-amber-400/30 selection:text-amber-200">
+      <body className="min-h-full bg-[#06090F] text-slate-100 font-sans selection:bg-amber-400/30 selection:text-amber-200">
         {children}
       </body>
     </html>

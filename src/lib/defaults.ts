@@ -11,6 +11,7 @@ export const DEFAULT_BUSINESS_SETTINGS: Omit<BusinessSettingsData, "id" | "updat
   vatNumber: "GB 384 9201 44",
   defaultTerms:
     "Quote valid for 30 days from date of issue. 25% deposit required upon acceptance to schedule works and order materials. Remaining balance due within 7 days of completion. All workmanship guaranteed for 12 months. Prices in GBP (£).",
+  pdfTheme: "executive",
 };
 
 export const SAMPLE_JOB_NOTES = `Boiler swap for Mrs Sarah Jenkins at 42 Maple Close, Bristol BS8 4RT (07712 345678).

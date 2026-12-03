@@ -121,7 +121,7 @@ export function SavedQuotesView({
 
       {/* Compact Metrics Strip */}
       <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-3.5">
+        <div className="glass-panel rounded-xl p-3.5">
           <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
             Quotes
           </p>
@@ -129,7 +129,7 @@ export function SavedQuotesView({
             {metrics.count}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-3.5">
+        <div className="glass-panel rounded-xl p-3.5">
           <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
             Pipeline
           </p>
@@ -137,7 +137,7 @@ export function SavedQuotesView({
             {formatGBP(metrics.totalValue)}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-3.5">
+        <div className="glass-panel rounded-xl p-3.5">
           <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
             Won
           </p>
@@ -210,7 +210,7 @@ export function SavedQuotesView({
             return (
               <article
                 key={quote.id}
-                className="rounded-2xl border border-slate-800 bg-slate-900/90 transition hover:border-slate-700"
+                className="glass-panel rounded-2xl transition hover:border-white/[0.15]"
               >
                 <div className="p-4 sm:p-5">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">

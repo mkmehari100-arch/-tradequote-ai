@@ -10,9 +10,15 @@ import {
   RotateCcw,
   Upload,
   Trash2,
+  Palette,
+  Check,
 } from "lucide-react";
 import { DEFAULT_BUSINESS_SETTINGS } from "@/lib/defaults";
-import type { BusinessSettingsData } from "@/lib/types";
+import {
+  PDF_THEMES,
+  type BusinessSettingsData,
+  type PdfTheme,
+} from "@/lib/types";
 
 interface BusinessSettingsViewProps {
   settings: BusinessSettingsData;
@@ -76,6 +82,9 @@ export function BusinessSettingsView({
   const [vatRegistered, setVatRegistered] = useState(settings.vatRegistered);
   const [vatNumber, setVatNumber] = useState(settings.vatNumber);
   const [defaultTerms, setDefaultTerms] = useState(settings.defaultTerms);
+  const [pdfTheme, setPdfTheme] = useState<PdfTheme>(
+    settings.pdfTheme || "executive"
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -118,6 +127,7 @@ export function BusinessSettingsView({
     setVatRegistered(DEFAULT_BUSINESS_SETTINGS.vatRegistered);
     setVatNumber(DEFAULT_BUSINESS_SETTINGS.vatNumber);
     setDefaultTerms(DEFAULT_BUSINESS_SETTINGS.defaultTerms);
+    setPdfTheme(DEFAULT_BUSINESS_SETTINGS.pdfTheme);
     onNotify("Restored UK trade defaults (click Save to apply)", "info");
   };
 
@@ -138,6 +148,7 @@ export function BusinessSettingsView({
         vatRegistered,
         vatNumber: vatNumber.trim(),
         defaultTerms: defaultTerms.trim(),
+        pdfTheme,
       });
       onNotify("Updated demo settings for this session.", "success");
       onRequireSignup(
@@ -159,6 +170,7 @@ export function BusinessSettingsView({
           vatRegistered,
           vatNumber,
           defaultTerms,
+          pdfTheme,
         }),
       });
 
@@ -203,7 +215,7 @@ export function BusinessSettingsView({
       </div>
 
       {/* Company Identity Card */}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-lg shadow-black/20 space-y-4">
+      <section className="glass-panel rounded-2xl p-5 space-y-4">
         <div className="flex items-center gap-2">
           <Building2 className="h-4 w-4 text-amber-400" />
           <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
@@ -344,7 +356,7 @@ export function BusinessSettingsView({
       </section>
 
       {/* UK VAT & Terms Card */}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-lg shadow-black/20 space-y-4">
+      <section className="glass-panel rounded-2xl p-5 space-y-4">
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-4 w-4 text-amber-400" />
           <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
@@ -412,6 +424,63 @@ export function BusinessSettingsView({
             placeholder="Quote validity, deposit terms, payment due date, and workmanship guarantee..."
             className="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/20"
           />
+        </div>
+      </section>
+
+      {/* Designer A4 PDF Theme Selector */}
+      <section className="glass-panel rounded-2xl p-5 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Palette className="h-4 w-4 text-amber-400" />
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
+              A4 PDF Document Theme
+            </h2>
+          </div>
+          <span className="font-mono text-[11px] text-slate-400">
+            3 Designer Presets
+          </span>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          {PDF_THEMES.map((theme) => {
+            const isSelected = pdfTheme === theme.id;
+            return (
+              <button
+                key={theme.id}
+                type="button"
+                id={`btn-settings-theme-${theme.id}`}
+                onClick={() => setPdfTheme(theme.id)}
+                className={`relative rounded-xl border p-3.5 text-left transition ${
+                  isSelected
+                    ? "border-amber-400/70 bg-amber-500/10 shadow-md shadow-amber-500/10"
+                    : "border-white/[0.08] bg-white/[0.02] hover:border-white/[0.18]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    {theme.swatches.map((hex, i) => (
+                      <span
+                        key={i}
+                        className="h-4 w-4 rounded-full border border-white/20 shadow-sm"
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                  </div>
+                  {isSelected && (
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-500 text-slate-950">
+                      <Check className="h-3 w-3 stroke-[3]" />
+                    </span>
+                  )}
+                </div>
+                <p className="mt-3 text-xs font-bold text-white">
+                  {theme.name}
+                </p>
+                <p className="mt-1 text-[11px] leading-snug text-slate-400">
+                  {theme.tagline}
+                </p>
+              </button>
+            );
+          })}
         </div>
       </section>
 

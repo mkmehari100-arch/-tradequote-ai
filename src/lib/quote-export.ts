@@ -1,5 +1,69 @@
 import { formatGBP, formatUKDate } from "./defaults";
-import type { BusinessSettingsData, QuoteRecord } from "./types";
+import type { BusinessSettingsData, PdfTheme, QuoteRecord } from "./types";
+
+interface PdfPalette {
+  topBar: [number, number, number];
+  headerBg: [number, number, number] | null;
+  headerText: [number, number, number];
+  headerSubtext: [number, number, number];
+  titleAccent: [number, number, number];
+  sectionLabel: [number, number, number];
+  tableHeadBg: [number, number, number];
+  tableHeadText: [number, number, number];
+  categoryText: [number, number, number];
+  zebraBg: [number, number, number];
+  totalBoxBg: [number, number, number];
+  totalBoxLabel: [number, number, number];
+  totalBoxAmount: [number, number, number];
+}
+
+const PDF_PALETTES: Record<PdfTheme, PdfPalette> = {
+  executive: {
+    topBar: [245, 158, 11], // #F59E0B champagne gold
+    headerBg: [15, 23, 42], // #0F172A deep slate
+    headerText: [255, 255, 255],
+    headerSubtext: [203, 213, 225],
+    titleAccent: [251, 191, 36], // #FBBF24
+    sectionLabel: [180, 83, 9],
+    tableHeadBg: [15, 23, 42],
+    tableHeadText: [255, 255, 255],
+    categoryText: [180, 83, 9],
+    zebraBg: [248, 250, 252],
+    totalBoxBg: [15, 23, 42],
+    totalBoxLabel: [255, 255, 255],
+    totalBoxAmount: [251, 191, 36],
+  },
+  minimal: {
+    topBar: [15, 23, 42], // razor-sharp dark charcoal top line
+    headerBg: null, // gallery white header
+    headerText: [15, 23, 42],
+    headerSubtext: [71, 85, 105],
+    titleAccent: [15, 23, 42],
+    sectionLabel: [100, 116, 139],
+    tableHeadBg: [241, 245, 249],
+    tableHeadText: [15, 23, 42],
+    categoryText: [51, 65, 85],
+    zebraBg: [250, 251, 252],
+    totalBoxBg: [241, 245, 249],
+    totalBoxLabel: [15, 23, 42],
+    totalBoxAmount: [15, 23, 42],
+  },
+  heritage: {
+    topBar: [217, 119, 6], // #D97706 warm British brass
+    headerBg: [10, 25, 47], // #0A192F Heritage British Navy
+    headerText: [255, 255, 255],
+    headerSubtext: [191, 209, 231],
+    titleAccent: [245, 158, 11],
+    sectionLabel: [10, 25, 47],
+    tableHeadBg: [10, 25, 47],
+    tableHeadText: [255, 255, 255],
+    categoryText: [146, 64, 14],
+    zebraBg: [241, 245, 249],
+    totalBoxBg: [10, 25, 47],
+    totalBoxLabel: [255, 255, 255],
+    totalBoxAmount: [251, 191, 36],
+  },
+};
 
 export function buildPdfFilename(
   quoteNumber: string,
@@ -57,11 +121,13 @@ export function buildWhatsAppSummary(
     `${settings.companyName}${settings.phone ? ` • ${settings.phone}` : ""}`,
   ];
 
-  return lines.filter((line, idx, arr) => {
-    // Collapse consecutive blank lines
-    if (line === "" && arr[idx - 1] === "") return false;
-    return true;
-  }).join("\n").trim();
+  return lines
+    .filter((line, idx, arr) => {
+      if (line === "" && arr[idx - 1] === "") return false;
+      return true;
+    })
+    .join("\n")
+    .trim();
 }
 
 export function buildMailtoHref(
@@ -142,12 +208,16 @@ async function fetchImageAsDataUrl(
 
 export async function downloadQuotePdf(
   quote: QuoteRecord,
-  settings: BusinessSettingsData
+  settings: BusinessSettingsData,
+  themeOverride?: PdfTheme
 ): Promise<void> {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([
     import("jspdf"),
     import("jspdf-autotable"),
   ]);
+
+  const activeTheme: PdfTheme = themeOverride || settings.pdfTheme || "executive";
+  const palette = PDF_PALETTES[activeTheme] || PDF_PALETTES.executive;
 
   const doc = new jsPDF({
     orientation: "portrait",
@@ -159,13 +229,18 @@ export async function downloadQuotePdf(
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 15;
 
-  // Top amber trade bar
-  doc.setFillColor(245, 158, 11); // #f59e0b
-  doc.rect(0, 0, pageWidth, 3.5, "F");
+  // Top Accent Bar
+  doc.setFillColor(...palette.topBar);
+  doc.rect(0, 0, pageWidth, activeTheme === "minimal" ? 1.8 : 3.5, "F");
 
-  // Dark slate header band
-  doc.setFillColor(15, 23, 42); // #0f172a
-  doc.rect(0, 3.5, pageWidth, 38, "F");
+  // Header Band (dark slate/navy for executive/heritage, hairline white for minimal)
+  if (palette.headerBg) {
+    doc.setFillColor(...palette.headerBg);
+    doc.rect(0, 3.5, pageWidth, 38, "F");
+  } else {
+    doc.setDrawColor(226, 232, 240);
+    doc.line(margin, 41.5, pageWidth - margin, 41.5);
+  }
 
   let leftTextX = margin;
   if (settings.logoUrl) {
@@ -181,43 +256,43 @@ export async function downloadQuotePdf(
   }
 
   // Company details (left)
-  doc.setTextColor(255, 255, 255);
+  doc.setTextColor(...palette.headerText);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(15);
-  doc.text(settings.companyName || "UK Trade Services", leftTextX, 15);
+  doc.text(settings.companyName || "UK Trade Services", leftTextX, 15.5);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.5);
-  doc.setTextColor(203, 213, 225); // slate-300
+  doc.setTextColor(...palette.headerSubtext);
   const companyMeta: string[] = [];
   if (settings.phone) companyMeta.push(`Tel: ${settings.phone}`);
   if (settings.email) companyMeta.push(settings.email);
   if (companyMeta.length > 0) {
-    doc.text(companyMeta.join("  |  "), leftTextX, 22);
+    doc.text(companyMeta.join("  |  "), leftTextX, 22.5);
   }
   if (settings.vatRegistered && settings.vatNumber) {
-    doc.text(`VAT Registration No: ${settings.vatNumber}`, leftTextX, 28);
+    doc.text(`VAT Registration No: ${settings.vatNumber}`, leftTextX, 28.5);
   } else if (!settings.vatRegistered) {
-    doc.text("Non-VAT Registered Business", leftTextX, 28);
+    doc.text("Non-VAT Registered Business", leftTextX, 28.5);
   }
 
   // Quotation badge & metadata (right)
-  doc.setTextColor(251, 191, 36); // amber-400
+  doc.setTextColor(...palette.titleAccent);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(18);
-  doc.text("QUOTATION", pageWidth - margin, 15, { align: "right" });
+  doc.text("QUOTATION", pageWidth - margin, 15.5, { align: "right" });
 
-  doc.setTextColor(248, 250, 252);
+  doc.setTextColor(...palette.headerText);
   doc.setFontSize(9);
-  doc.text(`Ref: ${quote.quoteNumber}`, pageWidth - margin, 22, {
+  doc.text(`Ref: ${quote.quoteNumber}`, pageWidth - margin, 22.5, {
     align: "right",
   });
   doc.setFont("helvetica", "normal");
-  doc.setTextColor(203, 213, 225);
+  doc.setTextColor(...palette.headerSubtext);
   doc.text(
     `Issued: ${formatUKDate(quote.createdAt)}  |  Valid for 30 Days`,
     pageWidth - margin,
-    28,
+    28.5,
     { align: "right" }
   );
 
@@ -225,13 +300,13 @@ export async function downloadQuotePdf(
   let cursorY = 50;
 
   // Prepared For Box
-  doc.setFillColor(248, 250, 252); // slate-50
-  doc.setDrawColor(226, 232, 240); // slate-200
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
   doc.roundedRect(margin, cursorY, pageWidth - margin * 2, 28, 2, 2, "FD");
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8);
-  doc.setTextColor(100, 116, 139); // slate-500
+  doc.setTextColor(100, 116, 139);
   doc.text("PREPARED FOR", margin + 4, cursorY + 6);
 
   doc.setFontSize(10.5);
@@ -256,7 +331,7 @@ export async function downloadQuotePdf(
   // Job Title & Scope of Work
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8);
-  doc.setTextColor(180, 83, 9); // amber-700
+  doc.setTextColor(...palette.sectionLabel);
   doc.text("JOB TITLE & SCOPE OF WORK", margin, cursorY);
 
   cursorY += 5.5;
@@ -292,25 +367,30 @@ export async function downloadQuotePdf(
     startY: cursorY,
     margin: { left: margin, right: margin },
     head: [["Category", "Description", "Qty", "Unit Price", "Total"]],
-    body: tableRows.length > 0 ? tableRows : [["—", "No line items added", "—", "£0.00", "£0.00"]],
-    theme: "grid",
+    body:
+      tableRows.length > 0
+        ? tableRows
+        : [["—", "No line items added", "—", "£0.00", "£0.00"]],
+    theme: activeTheme === "minimal" ? "plain" : "grid",
     headStyles: {
-      fillColor: [15, 23, 42],
-      textColor: [255, 255, 255],
+      fillColor: palette.tableHeadBg,
+      textColor: palette.tableHeadText,
       fontStyle: "bold",
       fontSize: 8.5,
-      cellPadding: 3,
+      cellPadding: 3.2,
     },
     bodyStyles: {
       fontSize: 8.5,
       textColor: [30, 41, 59],
-      cellPadding: 3,
+      cellPadding: 3.2,
+      lineColor: [226, 232, 240],
+      lineWidth: 0.15,
     },
     alternateRowStyles: {
-      fillColor: [248, 250, 252],
+      fillColor: palette.zebraBg,
     },
     columnStyles: {
-      0: { cellWidth: 22, fontStyle: "bold", textColor: [180, 83, 9] },
+      0: { cellWidth: 22, fontStyle: "bold", textColor: palette.categoryText },
       1: { cellWidth: "auto" },
       2: { cellWidth: 22, halign: "right" },
       3: { cellWidth: 26, halign: "right" },
@@ -328,7 +408,7 @@ export async function downloadQuotePdf(
     totalsY = 20;
   }
 
-  // Totals Summary Box (right aligned)
+  // Totals Summary Box
   const boxWidth = 76;
   const boxX = pageWidth - margin - boxWidth;
 
@@ -354,14 +434,19 @@ export async function downloadQuotePdf(
   });
 
   totalsY += 4;
-  doc.setFillColor(15, 23, 42);
-  doc.roundedRect(boxX - 3, totalsY, boxWidth + 3, 11, 1.5, 1.5, "F");
+  doc.setFillColor(...palette.totalBoxBg);
+  if (activeTheme === "minimal") {
+    doc.setDrawColor(15, 23, 42);
+    doc.roundedRect(boxX - 3, totalsY, boxWidth + 3, 11, 1.5, 1.5, "FD");
+  } else {
+    doc.roundedRect(boxX - 3, totalsY, boxWidth + 3, 11, 1.5, 1.5, "F");
+  }
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10.5);
-  doc.setTextColor(255, 255, 255);
+  doc.setTextColor(...palette.totalBoxLabel);
   doc.text("GRAND TOTAL", boxX, totalsY + 7.2);
-  doc.setTextColor(251, 191, 36);
+  doc.setTextColor(...palette.totalBoxAmount);
   doc.text(formatGBP(quote.total), pageWidth - margin - 1, totalsY + 7.2, {
     align: "right",
   });

@@ -58,6 +58,10 @@ async function WorkspaceLoader() {
     }),
   ]);
 
+  const rawTheme = settingsRow.pdfTheme;
+  const pdfTheme =
+    rawTheme === "minimal" || rawTheme === "heritage" ? rawTheme : "executive";
+
   const initialSettings: BusinessSettingsData = {
     id: settingsRow.id,
     userId: settingsRow.userId,
@@ -68,6 +72,7 @@ async function WorkspaceLoader() {
     vatRegistered: settingsRow.vatRegistered,
     vatNumber: settingsRow.vatNumber,
     defaultTerms: settingsRow.defaultTerms,
+    pdfTheme,
     updatedAt: settingsRow.updatedAt.toISOString(),
   };
 

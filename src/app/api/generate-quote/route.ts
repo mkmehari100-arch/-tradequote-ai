@@ -203,6 +203,10 @@ export async function POST(request: Request) {
       });
       settings = {
         ...dbSettings,
+        pdfTheme:
+          dbSettings.pdfTheme === "minimal" || dbSettings.pdfTheme === "heritage"
+            ? dbSettings.pdfTheme
+            : "executive",
         updatedAt: dbSettings.updatedAt.toISOString(),
       };
     } else if (!settings.companyName) {

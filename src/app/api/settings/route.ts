@@ -61,6 +61,12 @@ export async function PUT(request: Request) {
       );
     }
 
+    const rawTheme = String(body.pdfTheme ?? "executive");
+    const pdfTheme =
+      rawTheme === "minimal" || rawTheme === "heritage"
+        ? rawTheme
+        : "executive";
+
     const data = {
       companyName,
       logoUrl,
@@ -69,6 +75,7 @@ export async function PUT(request: Request) {
       vatRegistered: Boolean(body.vatRegistered),
       vatNumber: String(body.vatNumber ?? "").trim(),
       defaultTerms: String(body.defaultTerms ?? "").trim(),
+      pdfTheme,
     };
 
     const updated = await prisma.businessSettings.upsert({
