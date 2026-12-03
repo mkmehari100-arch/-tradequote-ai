@@ -1,12 +1,19 @@
 import { NextResponse } from "next/server";
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import { prisma } from "@/lib/prisma";
+import {
+  getCurrentUser,
+  getGuestQuoteCount,
+  setGuestQuoteCount,
+} from "@/lib/auth";
 import { DEFAULT_BUSINESS_SETTINGS } from "@/lib/defaults";
-import type {
-  BusinessSettingsData,
-  GeneratedQuotePayload,
-  LineItem,
-  LineItemCategory,
+import {
+  FREE_QUOTES_LIMIT,
+  GUEST_QUOTES_LIMIT,
+  type BusinessSettingsData,
+  type GeneratedQuotePayload,
+  type LineItem,
+  type LineItemCategory,
 } from "@/lib/types";
 
 const QUOTE_RESPONSE_SCHEMA: Schema = {
@@ -139,6 +146,36 @@ export async function POST(request: Request) {
       );
     }
 
+    const user = await getCurrentUser();
+    let guestUsed = 0;
+
+    if (user) {
+      if (user.plan === "FREE" && user.freeQuotesUsed >= FREE_QUOTES_LIMIT) {
+        return NextResponse.json(
+          {
+            error: "FREE_LIMIT_REACHED",
+            message: `You have used all ${FREE_QUOTES_LIMIT} free AI quotes. Upgrade to Trade Pro (£49/mo) for unlimited quotes.`,
+            used: user.freeQuotesUsed,
+            limit: FREE_QUOTES_LIMIT,
+          },
+          { status: 402 }
+        );
+      }
+    } else {
+      guestUsed = await getGuestQuoteCount();
+      if (guestUsed >= GUEST_QUOTES_LIMIT) {
+        return NextResponse.json(
+          {
+            error: "GUEST_LIMIT_REACHED",
+            message: `You've used both free demo quotes. Create a free TradeQuote AI account to continue.`,
+            used: guestUsed,
+            limit: GUEST_QUOTES_LIMIT,
+          },
+          { status: 403 }
+        );
+      }
+    }
+
     const body = await request.json();
     const notes = typeof body.notes === "string" ? body.notes.trim() : "";
     const rawAudio =
@@ -153,25 +190,30 @@ export async function POST(request: Request) {
       );
     }
 
-    // Load business settings from request or fallback to SQLite
     let settings: Partial<BusinessSettingsData> = body.businessSettings ?? {};
-    if (!settings.companyName) {
+    if (!settings.companyName && user) {
       const dbSettings = await prisma.businessSettings.upsert({
-        where: { id: 1 },
+        where: { userId: user.id },
         update: {},
-        create: { id: 1, ...DEFAULT_BUSINESS_SETTINGS },
+        create: {
+          userId: user.id,
+          ...DEFAULT_BUSINESS_SETTINGS,
+          email: user.email,
+        },
       });
       settings = {
         ...dbSettings,
         updatedAt: dbSettings.updatedAt.toISOString(),
       };
+    } else if (!settings.companyName) {
+      settings = DEFAULT_BUSINESS_SETTINGS;
     }
 
     const vatContext = settings.vatRegistered
       ? `The business IS UK VAT registered (20% standard rate, VAT No: ${settings.vatNumber || "pending"}). All unitPrice values MUST be net (excluding VAT) because 20% VAT is added separately on the quote summary.`
       : `The business is NOT VAT registered. All unitPrice values should be final GBP (£) prices with no separate VAT added.`;
 
-    const systemInstruction = `You are QuoteSnap AI, an expert UK trade estimating assistant helping "${settings.companyName || "a UK trade business"}" turn rough job notes or spoken site voice memos into clear, professional, itemised customer quotes.
+    const systemInstruction = `You are TradeQuote AI, an expert UK trade estimating assistant helping "${settings.companyName || "a UK trade business"}" turn rough job notes or spoken site voice memos into clear, professional, itemised customer quotes.
 
 Rules:
 1. Always use UK English spelling and terminology (itemised, labour, metre, callout, commissioning, rubbish/waste removal, Gas Safe, NICEIC, etc.) and UK GBP (£) pricing conventions.
@@ -288,6 +330,30 @@ Rules:
         )
       : [];
 
+    let usage: GeneratedQuotePayload["usage"];
+    if (user) {
+      const updatedUser = await prisma.user.update({
+        where: { id: user.id },
+        data: { freeQuotesUsed: { increment: 1 } },
+        select: { plan: true, freeQuotesUsed: true },
+      });
+      usage = {
+        isGuest: false,
+        plan: updatedUser.plan === "PRO" ? "PRO" : "FREE",
+        used: updatedUser.freeQuotesUsed,
+        limit: updatedUser.plan === "PRO" ? null : FREE_QUOTES_LIMIT,
+      };
+    } else {
+      const nextGuestUsed = guestUsed + 1;
+      await setGuestQuoteCount(nextGuestUsed);
+      usage = {
+        isGuest: true,
+        plan: "GUEST",
+        used: nextGuestUsed,
+        limit: GUEST_QUOTES_LIMIT,
+      };
+    }
+
     const payload: GeneratedQuotePayload = {
       customerName: String(parsed.customerName ?? "").trim(),
       customerAddress: String(parsed.customerAddress ?? "").trim(),
@@ -296,6 +362,7 @@ Rules:
       jobTitle: String(parsed.jobTitle ?? "").trim(),
       scopeSummary: String(parsed.scopeSummary ?? "").trim(),
       lineItems: normalizedLineItems,
+      usage,
     };
 
     return NextResponse.json(payload, {
@@ -304,7 +371,9 @@ Rules:
   } catch (error) {
     console.error("POST /api/generate-quote error:", error);
     const message =
-      error instanceof Error ? error.message : "Failed to generate quote with AI";
+      error instanceof Error
+        ? error.message
+        : "Failed to generate quote with AI";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

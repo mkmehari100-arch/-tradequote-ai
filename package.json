@@ -1,10 +1,11 @@
 {
-  "name": "quotesnap-ai",
+  "name": "tradequote-ai",
   "version": "0.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "postinstall": "prisma generate",
+    "build": "prisma db push --accept-data-loss && next build",
     "start": "next start",
     "lint": "eslint"
   },

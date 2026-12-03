@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "QuoteSnap AI — Instant UK Trade Quotes",
+  title: "TradeQuote AI — Voice-to-PDF Quotes for UK Tradespeople",
   description:
-    "Mobile-first B2B quoting app for UK tradespeople. Turn rough job notes or voice transcripts into professional, itemised GBP PDF quotes.",
+    "Turn a 20-second voice note into a branded A4 PDF quote from your van. Built for UK plumbers, electricians, builders, and roofers with automatic 20% VAT.",
 };
 
 export const viewport: Viewport = {

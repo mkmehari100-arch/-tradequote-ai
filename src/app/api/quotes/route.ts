@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getCurrentUser } from "@/lib/auth";
 import { calculateQuoteTotals, DEFAULT_BUSINESS_SETTINGS } from "@/lib/defaults";
 import type { LineItem, QuoteStatus } from "@/lib/types";
 
@@ -16,6 +17,7 @@ function parseLineItems(raw: string): LineItem[] {
 
 function serializeQuote(quote: {
   id: string;
+  userId: string;
   quoteNumber: string;
   customerName: string;
   customerAddress: string;
@@ -39,11 +41,11 @@ function serializeQuote(quote: {
   };
 }
 
-async function generateNextQuoteNumber(): Promise<string> {
+async function generateNextQuoteNumber(userId: string): Promise<string> {
   const year = new Date().getFullYear();
-  const prefix = `QS-${year}-`;
+  const prefix = `TQ-${year}-`;
   const latest = await prisma.quote.findFirst({
-    where: { quoteNumber: { startsWith: prefix } },
+    where: { userId, quoteNumber: { startsWith: prefix } },
     orderBy: { quoteNumber: "desc" },
     select: { quoteNumber: true },
   });
@@ -62,11 +64,16 @@ async function generateNextQuoteNumber(): Promise<string> {
 
 export async function GET(request: Request) {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const statusParam = searchParams.get("status");
     const q = searchParams.get("q")?.trim();
 
-    const where: Record<string, unknown> = {};
+    const where: Record<string, unknown> = { userId: user.id };
     if (statusParam && VALID_STATUSES.includes(statusParam as QuoteStatus)) {
       where.status = statusParam;
     }
@@ -95,6 +102,14 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json(
+        { error: "Please create a free account to save quotes." },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json();
 
     const customerName = String(body.customerName ?? "").trim();
@@ -137,9 +152,13 @@ export async function POST(request: Request) {
       : [];
 
     const settings = await prisma.businessSettings.upsert({
-      where: { id: 1 },
+      where: { userId: user.id },
       update: {},
-      create: { id: 1, ...DEFAULT_BUSINESS_SETTINGS },
+      create: {
+        userId: user.id,
+        ...DEFAULT_BUSINESS_SETTINGS,
+        email: user.email,
+      },
     });
 
     const applyVat =
@@ -147,14 +166,18 @@ export async function POST(request: Request) {
         ? body.vatRegistered
         : settings.vatRegistered;
 
-    const { subtotal, vatAmount, total } = calculateQuoteTotals(rawItems, applyVat);
-    const quoteNumber = await generateNextQuoteNumber();
+    const { subtotal, vatAmount, total } = calculateQuoteTotals(
+      rawItems,
+      applyVat
+    );
+    const quoteNumber = await generateNextQuoteNumber(user.id);
     const status: QuoteStatus = VALID_STATUSES.includes(body.status)
       ? body.status
       : "DRAFT";
 
     const created = await prisma.quote.create({
       data: {
+        userId: user.id,
         quoteNumber,
         customerName,
         customerAddress: String(body.customerAddress ?? "").trim(),

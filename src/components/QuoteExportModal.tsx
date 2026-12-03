@@ -382,7 +382,7 @@ export function QuoteExportModal({
 
             {/* Document Footer */}
             <div className="border-t border-slate-100 pt-3 text-center text-[11px] text-slate-400">
-              Generated with QuoteSnap AI • {settings.companyName} •{" "}
+              Generated with TradeQuote AI • {settings.companyName} •{" "}
               {quote.quoteNumber}
             </div>
           </div>

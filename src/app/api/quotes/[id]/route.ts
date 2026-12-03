@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getCurrentUser } from "@/lib/auth";
 import { calculateQuoteTotals, DEFAULT_BUSINESS_SETTINGS } from "@/lib/defaults";
 import type { LineItem, QuoteStatus } from "@/lib/types";
 
@@ -19,8 +20,15 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
+    }
+
     const { id } = await context.params;
-    const quote = await prisma.quote.findUnique({ where: { id } });
+    const quote = await prisma.quote.findFirst({
+      where: { id, userId: user.id },
+    });
 
     if (!quote) {
       return NextResponse.json({ error: "Quote not found" }, { status: 404 });
@@ -46,8 +54,15 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
+    }
+
     const { id } = await context.params;
-    const existing = await prisma.quote.findUnique({ where: { id } });
+    const existing = await prisma.quote.findFirst({
+      where: { id, userId: user.id },
+    });
 
     if (!existing) {
       return NextResponse.json({ error: "Quote not found" }, { status: 404 });
@@ -56,15 +71,24 @@ export async function PATCH(
     const body = await request.json();
     const updateData: Record<string, unknown> = {};
 
-    if (typeof body.status === "string" && VALID_STATUSES.includes(body.status as QuoteStatus)) {
+    if (
+      typeof body.status === "string" &&
+      VALID_STATUSES.includes(body.status as QuoteStatus)
+    ) {
       updateData.status = body.status;
     }
-    if (typeof body.customerName === "string") updateData.customerName = body.customerName.trim();
-    if (typeof body.customerAddress === "string") updateData.customerAddress = body.customerAddress.trim();
-    if (typeof body.customerEmail === "string") updateData.customerEmail = body.customerEmail.trim();
-    if (typeof body.customerPhone === "string") updateData.customerPhone = body.customerPhone.trim();
-    if (typeof body.jobTitle === "string") updateData.jobTitle = body.jobTitle.trim();
-    if (typeof body.scopeSummary === "string") updateData.scopeSummary = body.scopeSummary.trim();
+    if (typeof body.customerName === "string")
+      updateData.customerName = body.customerName.trim();
+    if (typeof body.customerAddress === "string")
+      updateData.customerAddress = body.customerAddress.trim();
+    if (typeof body.customerEmail === "string")
+      updateData.customerEmail = body.customerEmail.trim();
+    if (typeof body.customerPhone === "string")
+      updateData.customerPhone = body.customerPhone.trim();
+    if (typeof body.jobTitle === "string")
+      updateData.jobTitle = body.jobTitle.trim();
+    if (typeof body.scopeSummary === "string")
+      updateData.scopeSummary = body.scopeSummary.trim();
 
     if (Array.isArray(body.lineItems)) {
       const normalizeCategory = (cat?: string): LineItem["category"] => {
@@ -97,9 +121,13 @@ export async function PATCH(
       );
 
       const settings = await prisma.businessSettings.upsert({
-        where: { id: 1 },
+        where: { userId: user.id },
         update: {},
-        create: { id: 1, ...DEFAULT_BUSINESS_SETTINGS },
+        create: {
+          userId: user.id,
+          ...DEFAULT_BUSINESS_SETTINGS,
+          email: user.email,
+        },
       });
 
       const applyVat =
@@ -107,7 +135,10 @@ export async function PATCH(
           ? body.vatRegistered
           : settings.vatRegistered;
 
-      const { subtotal, vatAmount, total } = calculateQuoteTotals(normalized, applyVat);
+      const { subtotal, vatAmount, total } = calculateQuoteTotals(
+        normalized,
+        applyVat
+      );
       updateData.lineItems = JSON.stringify(normalized);
       updateData.subtotal = subtotal;
       updateData.vatAmount = vatAmount;
@@ -115,7 +146,7 @@ export async function PATCH(
     }
 
     const updated = await prisma.quote.update({
-      where: { id },
+      where: { id: existing.id },
       data: updateData,
     });
 
@@ -139,8 +170,22 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
+    }
+
     const { id } = await context.params;
-    await prisma.quote.delete({ where: { id } });
+    const existing = await prisma.quote.findFirst({
+      where: { id, userId: user.id },
+      select: { id: true },
+    });
+
+    if (!existing) {
+      return NextResponse.json({ error: "Quote not found" }, { status: 404 });
+    }
+
+    await prisma.quote.delete({ where: { id: existing.id } });
     return NextResponse.json({ deleted: true });
   } catch (error) {
     console.error("DELETE /api/quotes/[id] error:", error);

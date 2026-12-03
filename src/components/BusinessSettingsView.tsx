@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Building2,
   Save,
@@ -8,19 +8,65 @@ import {
   ShieldCheck,
   Image as ImageIcon,
   RotateCcw,
+  Upload,
+  Trash2,
 } from "lucide-react";
 import { DEFAULT_BUSINESS_SETTINGS } from "@/lib/defaults";
 import type { BusinessSettingsData } from "@/lib/types";
 
 interface BusinessSettingsViewProps {
   settings: BusinessSettingsData;
+  isGuest: boolean;
   onSettingsSaved: (updated: BusinessSettingsData) => void;
+  onRequireSignup: (reason: string) => void;
   onNotify: (message: string, type?: "success" | "info" | "error") => void;
+}
+
+async function compressLogoFile(file: File): Promise<string> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      typeof reader.result === "string"
+        ? resolve(reader.result)
+        : reject(new Error("Could not read image file."));
+    reader.onerror = () => reject(new Error("Image read failed."));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("Invalid image format."));
+    el.src = dataUrl;
+  });
+
+  const maxDim = 360;
+  let { width, height } = img;
+  if (width > maxDim || height > maxDim) {
+    const ratio = Math.min(maxDim / width, maxDim / height);
+    width = Math.max(1, Math.round(width * ratio));
+    height = Math.max(1, Math.round(height * ratio));
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return dataUrl;
+
+  ctx.drawImage(img, 0, 0, width, height);
+
+  const isPng = file.type === "image/png";
+  return isPng
+    ? canvas.toDataURL("image/png")
+    : canvas.toDataURL("image/jpeg", 0.85);
 }
 
 export function BusinessSettingsView({
   settings,
+  isGuest,
   onSettingsSaved,
+  onRequireSignup,
   onNotify,
 }: BusinessSettingsViewProps) {
   const [companyName, setCompanyName] = useState(settings.companyName);
@@ -31,6 +77,38 @@ export function BusinessSettingsView({
   const [vatNumber, setVatNumber] = useState(settings.vatNumber);
   const [defaultTerms, setDefaultTerms] = useState(settings.defaultTerms);
   const [isSaving, setIsSaving] = useState(false);
+  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      onNotify("Please select a PNG, JPG, or WebP logo image.", "error");
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      onNotify("Logo image must be under 5MB.", "error");
+      return;
+    }
+
+    setIsUploadingLogo(true);
+    try {
+      const compressed = await compressLogoFile(file);
+      setLogoUrl(compressed);
+      onNotify("Logo uploaded and optimised for A4 PDF export.", "success");
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Could not process logo image.",
+        "error"
+      );
+    } finally {
+      setIsUploadingLogo(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
 
   const handleRestoreDefaults = () => {
     setCompanyName(DEFAULT_BUSINESS_SETTINGS.companyName);
@@ -40,13 +118,31 @@ export function BusinessSettingsView({
     setVatRegistered(DEFAULT_BUSINESS_SETTINGS.vatRegistered);
     setVatNumber(DEFAULT_BUSINESS_SETTINGS.vatNumber);
     setDefaultTerms(DEFAULT_BUSINESS_SETTINGS.defaultTerms);
-    onNotify("Restored UK trade defaults (click Save to persist)", "info");
+    onNotify("Restored UK trade defaults (click Save to apply)", "info");
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!companyName.trim()) {
       onNotify("Company name is required.", "error");
+      return;
+    }
+
+    if (isGuest) {
+      onSettingsSaved({
+        ...settings,
+        companyName: companyName.trim(),
+        logoUrl,
+        phone: phone.trim(),
+        email: email.trim(),
+        vatRegistered,
+        vatNumber: vatNumber.trim(),
+        defaultTerms: defaultTerms.trim(),
+      });
+      onNotify("Updated demo settings for this session.", "success");
+      onRequireSignup(
+        "Your branding is active in this demo session. Create a free account to save your logo and business details permanently."
+      );
       return;
     }
 
@@ -72,7 +168,7 @@ export function BusinessSettingsView({
       }
 
       onSettingsSaved(data);
-      onNotify("Business settings saved.", "success");
+      onNotify("Business settings saved to your account.", "success");
     } catch (error) {
       onNotify(
         error instanceof Error ? error.message : "Could not save settings",
@@ -92,7 +188,7 @@ export function BusinessSettingsView({
             Business Settings
           </h1>
           <p className="mt-1 text-sm text-slate-400">
-            Appears on your PDF quotes and controls UK VAT (20%) calculations.
+            Appears on your branded A4 PDF quotes and controls UK VAT (20%) calculations.
           </p>
         </div>
         <button
@@ -111,7 +207,7 @@ export function BusinessSettingsView({
         <div className="flex items-center gap-2">
           <Building2 className="h-4 w-4 text-amber-400" />
           <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
-            Company Profile
+            Company Profile &amp; Branding
           </h2>
         </div>
 
@@ -168,34 +264,80 @@ export function BusinessSettingsView({
             />
           </div>
 
-          <div className="sm:col-span-2">
-            <label
-              htmlFor="input-logo-url"
-              className="mb-1.5 block text-xs font-medium text-slate-400"
-            >
-              Company Logo URL (optional)
-            </label>
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-700 bg-slate-950">
+          {/* Custom Company Logo Upload + URL */}
+          <div className="sm:col-span-2 space-y-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-slate-300">
+                Company Logo (Renders on A4 PDF Quotes)
+              </label>
+              {logoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setLogoUrl("")}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-rose-400 hover:text-rose-300"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove Logo
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-700 bg-white/95">
                 {logoUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={logoUrl}
                     alt="Company logo preview"
-                    className="h-full w-full object-contain p-1"
+                    className="h-full w-full object-contain p-1.5"
                   />
                 ) : (
-                  <ImageIcon className="h-5 w-5 text-slate-600" />
+                  <ImageIcon className="h-6 w-6 text-slate-400" />
                 )}
               </div>
-              <input
-                id="input-logo-url"
-                type="url"
-                value={logoUrl}
-                onChange={(e) => setLogoUrl(e.target.value)}
-                placeholder="https://example.co.uk/logo.png"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/20"
-              />
+
+              <div className="flex-1 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={fileInputRef}
+                    id="input-logo-file"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleLogoUpload}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    id="btn-upload-logo"
+                    disabled={isUploadingLogo}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-2 text-xs font-bold text-amber-300 transition hover:bg-amber-500/25 disabled:opacity-50"
+                  >
+                    {isUploadingLogo ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5" />
+                    )}
+                    Upload Logo Image (PNG / JPG)
+                  </button>
+                  <span className="text-[11px] text-slate-500">
+                    Auto-resized for crisp A4 PDF print
+                  </span>
+                </div>
+
+                <input
+                  id="input-logo-url"
+                  type="text"
+                  value={logoUrl.startsWith("data:image/") ? "" : logoUrl}
+                  onChange={(e) => setLogoUrl(e.target.value)}
+                  placeholder={
+                    logoUrl.startsWith("data:image/")
+                      ? "Custom logo image uploaded (or paste an image URL to replace)"
+                      : "Or paste a hosted logo URL (https://...)"
+                  }
+                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -206,7 +348,7 @@ export function BusinessSettingsView({
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-4 w-4 text-amber-400" />
           <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
-            UK VAT & Quote Terms
+            UK VAT &amp; Quote Terms
           </h2>
         </div>
 
@@ -260,7 +402,7 @@ export function BusinessSettingsView({
             htmlFor="input-default-terms"
             className="mb-1.5 block text-xs font-medium text-slate-400"
           >
-            Default Terms & Conditions
+            Default Terms &amp; Conditions
           </label>
           <textarea
             id="input-default-terms"
@@ -289,7 +431,7 @@ export function BusinessSettingsView({
           ) : (
             <>
               <Save className="h-4 w-4" />
-              Save Business Settings
+              {isGuest ? "Apply to Demo Session" : "Save Business Settings"}
             </>
           )}
         </button>

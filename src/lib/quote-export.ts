@@ -114,6 +114,12 @@ async function fetchImageAsDataUrl(
   url: string
 ): Promise<{ dataUrl: string; format: "PNG" | "JPEG" } | null> {
   if (!url) return null;
+  if (url.startsWith("data:image/")) {
+    const format: "PNG" | "JPEG" = url.startsWith("data:image/png")
+      ? "PNG"
+      : "JPEG";
+    return { dataUrl: url, format };
+  }
   try {
     const res = await fetch(url, { mode: "cors" });
     if (!res.ok) return null;
@@ -389,7 +395,7 @@ export async function downloadQuotePdf(
   doc.setFontSize(7.5);
   doc.setTextColor(148, 163, 184);
   doc.text(
-    `Generated with QuoteSnap AI  •  ${settings.companyName}  •  ${quote.quoteNumber}`,
+    `Generated with TradeQuote AI  •  ${settings.companyName}  •  ${quote.quoteNumber}`,
     pageWidth / 2,
     pageHeight - 8,
     { align: "center" }

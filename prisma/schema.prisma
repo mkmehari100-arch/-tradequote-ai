@@ -3,12 +3,26 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
+model User {
+  id             String            @id @default(cuid())
+  email          String            @unique
+  passwordHash   String
+  plan           String            @default("FREE")
+  freeQuotesUsed Int               @default(0)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  settings       BusinessSettings?
+  quotes         Quote[]
+}
+
 model BusinessSettings {
-  id            Int      @id @default(1)
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   companyName   String   @default("Oakwood Heating & Plumbing Ltd")
   logoUrl       String   @default("")
   phone         String   @default("07700 900412")
@@ -21,7 +35,9 @@ model BusinessSettings {
 
 model Quote {
   id              String   @id @default(cuid())
-  quoteNumber     String   @unique
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quoteNumber     String
   customerName    String
   customerAddress String   @default("")
   customerEmail   String   @default("")
@@ -35,4 +51,7 @@ model Quote {
   status          String   @default("DRAFT")
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+
+  @@unique([userId, quoteNumber])
+  @@index([userId, createdAt])
 }

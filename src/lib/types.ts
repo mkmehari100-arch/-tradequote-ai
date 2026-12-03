@@ -2,6 +2,19 @@ export type QuoteStatus = "DRAFT" | "SENT" | "ACCEPTED" | "DECLINED";
 
 export type LineItemCategory = "Labour" | "Materials" | "Callout" | "Other";
 
+export type UserPlan = "FREE" | "PRO";
+
+export const FREE_QUOTES_LIMIT = 3;
+export const GUEST_QUOTES_LIMIT = 2;
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  plan: UserPlan;
+  freeQuotesUsed: number;
+  createdAt?: string;
+}
+
 export interface LineItem {
   id: string;
   description: string;
@@ -13,7 +26,8 @@ export interface LineItem {
 }
 
 export interface BusinessSettingsData {
-  id: number;
+  id: string;
+  userId?: string;
   companyName: string;
   logoUrl: string;
   phone: string;
@@ -26,6 +40,7 @@ export interface BusinessSettingsData {
 
 export interface QuoteRecord {
   id: string;
+  userId?: string;
   quoteNumber: string;
   customerName: string;
   customerAddress: string;
@@ -50,4 +65,10 @@ export interface GeneratedQuotePayload {
   jobTitle: string;
   scopeSummary: string;
   lineItems: LineItem[];
+  usage?: {
+    isGuest: boolean;
+    plan: UserPlan | "GUEST";
+    used: number;
+    limit: number | null;
+  };
 }

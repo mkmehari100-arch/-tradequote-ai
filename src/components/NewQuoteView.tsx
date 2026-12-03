@@ -33,8 +33,12 @@ import type {
 
 interface NewQuoteViewProps {
   settings: BusinessSettingsData;
+  isGuest: boolean;
   onQuoteCreated: (quote: QuoteRecord, openExport?: boolean) => void;
   onPreviewQuote: (quote: QuoteRecord) => void;
+  onRequireUpgrade: (reason: string) => void;
+  onRequireSignup: (reason: string) => void;
+  onUsageUpdate: (usage: NonNullable<GeneratedQuotePayload["usage"]>) => void;
   onNotify: (message: string, type?: "success" | "info" | "error") => void;
 }
 
@@ -73,8 +77,12 @@ function blobToBase64(blob: Blob): Promise<string> {
 
 export function NewQuoteView({
   settings,
+  isGuest,
   onQuoteCreated,
   onPreviewQuote,
+  onRequireUpgrade,
+  onRequireSignup,
+  onUsageUpdate,
   onNotify,
 }: NewQuoteViewProps) {
   const [rawNotes, setRawNotes] = useState("");
@@ -158,11 +166,29 @@ export function NewQuoteView({
       });
 
       const data = await response.json();
+      if (response.status === 402 && data.error === "FREE_LIMIT_REACHED") {
+        onRequireUpgrade(
+          data.message ||
+            "You have reached your 3 free AI quotes limit. Upgrade to Trade Pro (£49/mo) for unlimited quotes."
+        );
+        return;
+      }
+      if (response.status === 403 && data.error === "GUEST_LIMIT_REACHED") {
+        onRequireSignup(
+          data.message ||
+            "You've used both free demo quotes. Create a free TradeQuote AI account to keep generating quotes."
+        );
+        return;
+      }
       if (!response.ok) {
         throw new Error(data.error || "Failed to generate quote with AI");
       }
 
-      applyGeneratedQuote(data as GeneratedQuotePayload);
+      const generated = data as GeneratedQuotePayload;
+      if (generated.usage) {
+        onUsageUpdate(generated.usage);
+      }
+      applyGeneratedQuote(generated);
     } catch (error) {
       onNotify(
         error instanceof Error
@@ -398,7 +424,7 @@ export function NewQuoteView({
 
     const draftPreview: QuoteRecord = {
       id: "draft-preview",
-      quoteNumber: "DRAFT-PREVIEW",
+      quoteNumber: "TQ-DRAFT",
       customerName: customerName.trim() || "Valued Customer",
       customerAddress: customerAddress.trim(),
       customerPhone: customerPhone.trim(),
@@ -417,6 +443,16 @@ export function NewQuoteView({
   };
 
   const persistQuote = async (openExport: boolean) => {
+    if (isGuest) {
+      if (openExport) {
+        handlePreviewDraft();
+      }
+      onRequireSignup(
+        "Create a free account to save quotes to your private pipeline and issue sequential TQ-2026 quote numbers."
+      );
+      return;
+    }
+
     if (!customerName.trim() || !jobTitle.trim()) {
       onNotify("Please enter both a Customer Name and Job Title.", "error");
       return;
