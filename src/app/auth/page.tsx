@@ -40,7 +40,8 @@ function AuthFormInner() {
         throw new Error(data.error || "Authentication failed.");
       }
 
-      router.push("/app");
+      const wantsPro = searchParams.get("plan") === "pro";
+      router.push(wantsPro ? "/app?upgrade=1" : "/app");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");

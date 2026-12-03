@@ -40,6 +40,7 @@ export interface UserProfile {
   email: string;
   plan: UserPlan;
   freeQuotesUsed: number;
+  stripeCustomerId?: string | null;
   createdAt?: string;
 }
 

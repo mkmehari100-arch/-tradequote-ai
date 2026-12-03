@@ -12,18 +12,25 @@ import {
   Trash2,
   Palette,
   Check,
+  CreditCard,
+  Crown,
+  ExternalLink,
 } from "lucide-react";
 import { DEFAULT_BUSINESS_SETTINGS } from "@/lib/defaults";
 import {
+  FREE_QUOTES_LIMIT,
   PDF_THEMES,
   type BusinessSettingsData,
   type PdfTheme,
+  type UserProfile,
 } from "@/lib/types";
 
 interface BusinessSettingsViewProps {
   settings: BusinessSettingsData;
+  user: UserProfile | null;
   isGuest: boolean;
   onSettingsSaved: (updated: BusinessSettingsData) => void;
+  onOpenUpgrade: () => void;
   onRequireSignup: (reason: string) => void;
   onNotify: (message: string, type?: "success" | "info" | "error") => void;
 }
@@ -70,8 +77,10 @@ async function compressLogoFile(file: File): Promise<string> {
 
 export function BusinessSettingsView({
   settings,
+  user,
   isGuest,
   onSettingsSaved,
+  onOpenUpgrade,
   onRequireSignup,
   onNotify,
 }: BusinessSettingsViewProps) {
@@ -87,7 +96,27 @@ export function BusinessSettingsView({
   );
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const [isOpeningPortal, setIsOpeningPortal] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleOpenBillingPortal = async () => {
+    setIsOpeningPortal(true);
+    try {
+      const res = await fetch("/api/billing/portal", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok || !data.url) {
+        throw new Error(data.error || "Could not open Stripe Billing Portal.");
+      }
+      window.location.href = data.url;
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Could not open Billing Portal.",
+        "error"
+      );
+    } finally {
+      setIsOpeningPortal(false);
+    }
+  };
 
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -483,6 +512,77 @@ export function BusinessSettingsView({
           })}
         </div>
       </section>
+
+      {/* Subscription & Stripe Billing Card */}
+      {user && (
+        <section className="glass-panel rounded-2xl p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CreditCard className="h-4 w-4 text-amber-400" />
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
+                Subscription &amp; Billing
+              </h2>
+            </div>
+            <span
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-mono text-[11px] font-bold ${
+                user.plan === "PRO"
+                  ? "border border-amber-500/40 bg-amber-500/15 text-amber-300"
+                  : "border border-white/[0.1] bg-white/[0.04] text-slate-300"
+              }`}
+            >
+              {user.plan === "PRO" && <Crown className="h-3 w-3" />}
+              {user.plan === "PRO" ? "TRADE PRO (£49/MO)" : "STARTER (FREE)"}
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-4 rounded-xl border border-white/[0.07] bg-[#06090F]/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-bold text-white">
+                {user.plan === "PRO"
+                  ? "Unlimited AI Voice & Text Quotes Active"
+                  : `${user.freeQuotesUsed} of ${FREE_QUOTES_LIMIT} Free AI Quotes Used`}
+              </p>
+              <p className="mt-0.5 text-xs text-slate-400">
+                {user.plan === "PRO"
+                  ? "Update your payment method, download VAT invoices, or manage your subscription via Stripe."
+                  : "Upgrade to Trade Pro (£49/month) for unlimited AI quotes, full pipeline, and priority UK support."}
+              </p>
+            </div>
+
+            {user.plan === "PRO" ? (
+              <button
+                type="button"
+                id="btn-manage-billing-portal"
+                disabled={isOpeningPortal}
+                onClick={handleOpenBillingPortal}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-white/[0.14] bg-white/[0.06] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-white/[0.12] disabled:opacity-60"
+              >
+                {isOpeningPortal ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Opening Portal…
+                  </>
+                ) : (
+                  <>
+                    Manage Subscription &amp; Invoices
+                    <ExternalLink className="h-3.5 w-3.5 text-amber-400" />
+                  </>
+                )}
+              </button>
+            ) : (
+              <button
+                type="button"
+                id="btn-settings-upgrade-pro"
+                onClick={onOpenUpgrade}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-sm shadow-amber-500/20 transition hover:bg-amber-400"
+              >
+                <Crown className="h-3.5 w-3.5" />
+                Upgrade to Trade Pro (£49/mo)
+              </button>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Save Action */}
       <div className="flex justify-end">

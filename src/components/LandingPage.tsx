@@ -844,10 +844,18 @@ export function LandingPage({ user }: LandingPageProps) {
               </div>
 
               <Link
-                href={user ? "/app" : "/auth?mode=signup&plan=pro"}
+                href={
+                  user
+                    ? user.plan === "PRO"
+                      ? "/app"
+                      : "/app?upgrade=1"
+                    : "/auth?mode=signup&plan=pro"
+                }
                 className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-5 py-3.5 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-400"
               >
-                Get Started with Trade Pro
+                {user?.plan === "PRO"
+                  ? "Open Pro Workspace"
+                  : "Upgrade to Trade Pro (£49/mo)"}
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </div>

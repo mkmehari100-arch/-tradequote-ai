@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -14,6 +14,8 @@ import {
   Crown,
   LogOut,
   UserPlus,
+  Sparkles,
+  X,
 } from "lucide-react";
 import { NewQuoteView } from "./NewQuoteView";
 import { SavedQuotesView } from "./SavedQuotesView";
@@ -61,6 +63,7 @@ export function TradeQuoteApp({
     mode: "upgrade" | "guest_signup";
     reason?: string;
   } | null>(null);
+  const [showUpgradedBanner, setShowUpgradedBanner] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const isGuest = !user;
@@ -74,6 +77,62 @@ export function TradeQuoteApp({
     },
     []
   );
+
+  // Detect Stripe checkout return (?upgraded=true) or direct upgrade intent (?upgrade=1)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+
+    if (params.get("upgraded") === "true" || params.get("upgraded") === "1") {
+      params.delete("upgraded");
+      const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
+      window.history.replaceState({}, "", nextUrl);
+
+      const refreshProfile = async () => {
+        setShowUpgradedBanner(true);
+        notify("Welcome to Trade Pro! Unlimited AI quotes unlocked.", "success");
+        try {
+          const res = await fetch("/api/auth/me", { cache: "no-store" });
+          if (!res.ok) return null;
+          const data = await res.json();
+          if (data?.user) {
+            setUser(data.user);
+            return data.user as UserProfile;
+          }
+        } catch {
+          // Ignore transient fetch errors
+        }
+        return null;
+      };
+
+      void Promise.resolve()
+        .then(() => refreshProfile())
+        .then((refreshed) => {
+          if (refreshed && refreshed.plan !== "PRO") {
+            window.setTimeout(() => {
+              void fetch("/api/auth/me", { cache: "no-store" })
+                .then((r) => (r.ok ? r.json() : null))
+                .then((d) => {
+                  if (d?.user) setUser(d.user);
+                  router.refresh();
+                })
+                .catch(() => {});
+            }, 2200);
+          } else {
+            router.refresh();
+          }
+        });
+    } else if (params.get("upgrade") === "1" && user && user.plan === "FREE") {
+      params.delete("upgrade");
+      const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
+      window.history.replaceState({}, "", nextUrl);
+
+      void Promise.resolve().then(() => {
+        setModalState({ mode: "upgrade" });
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleUsageUpdate = (
     usage: NonNullable<GeneratedQuotePayload["usage"]>
@@ -163,6 +222,34 @@ export function TradeQuoteApp({
 
   return (
     <div className="min-h-screen bg-[#06090F] text-slate-100 flex flex-col">
+      {showUpgradedBanner && (
+        <div
+          id="banner-pro-upgraded"
+          className="no-print border-b border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-xs text-emerald-100 backdrop-blur-md sm:text-sm"
+        >
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Sparkles className="h-4 w-4 shrink-0 text-amber-400" />
+              <span>
+                <strong className="font-extrabold text-white">
+                  Welcome to Trade Pro!
+                </strong>{" "}
+                Unlimited AI quotes unlocked. Manage your billing or invoices anytime
+                in Business Settings.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowUpgradedBanner(false)}
+              aria-label="Dismiss upgrade banner"
+              className="rounded-lg p-1 text-emerald-200/80 transition hover:bg-emerald-500/20 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {isGuest && (
         <div className="no-print border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
@@ -385,8 +472,10 @@ export function TradeQuoteApp({
           {activeTab === "settings" && (
             <BusinessSettingsView
               settings={settings}
+              user={user}
               isGuest={isGuest}
               onSettingsSaved={setSettings}
+              onOpenUpgrade={() => setModalState({ mode: "upgrade" })}
               onRequireSignup={(reason) =>
                 setModalState({ mode: "guest_signup", reason })
               }

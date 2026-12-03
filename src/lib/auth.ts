@@ -118,6 +118,7 @@ export async function getCurrentUser(): Promise<UserProfile | null> {
         email: true,
         plan: true,
         freeQuotesUsed: true,
+        stripeCustomerId: true,
         createdAt: true,
       },
     });
@@ -129,6 +130,7 @@ export async function getCurrentUser(): Promise<UserProfile | null> {
       email: user.email,
       plan: user.plan === "PRO" ? "PRO" : ("FREE" as UserPlan),
       freeQuotesUsed: user.freeQuotesUsed,
+      stripeCustomerId: user.stripeCustomerId,
       createdAt: user.createdAt.toISOString(),
     };
   } catch {
