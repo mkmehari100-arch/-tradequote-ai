@@ -5,6 +5,7 @@ import {
   JetBrains_Mono,
 } from "next/font/google";
 import "./globals.css";
+import { SupportChatWidget } from "@/components/SupportChatWidget";
 
 const plusJakarta = Plus_Jakarta_Sans({
   variable: "--font-plus-jakarta",
@@ -49,6 +50,7 @@ export default function RootLayout({
     >
       <body className="min-h-full bg-[#06090F] text-slate-100 font-sans selection:bg-amber-400/30 selection:text-amber-200">
         {children}
+        <SupportChatWidget />
       </body>
     </html>
   );
