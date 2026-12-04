@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { MessageSquareText, Send, Sparkles, X, Phone } from "lucide-react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { Mail, MessageSquareText, Phone, Send, Sparkles, X } from "lucide-react";
 
 interface ChatMessage {
   id: string;
@@ -19,8 +19,71 @@ const WELCOME_MESSAGE: ChatMessage = {
   id: "welcome",
   role: "assistant",
   content:
-    "Hi there! I'm TradeQuote Assistant. Ask me anything about 20-second voice quoting, 20% UK VAT, Trade Pro (£49/mo), or branded A4 PDFs.",
+    "Hi there! I'm **TradeQuote Assistant**. Ask me anything about 20-second voice quoting, 20% UK VAT, **Trade Pro (£49/mo)**, or branded A4 PDFs.",
 };
+
+function renderInlineBold(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={index} className="font-semibold text-white">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <Fragment key={index}>{part}</Fragment>;
+  });
+}
+
+function renderFormattedMessage(content: string) {
+  const lines = content.split(/\r?\n/);
+  const blocks: Array<
+    | { type: "paragraph"; text: string }
+    | { type: "list"; items: string[] }
+  > = [];
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    const bulletMatch = line.match(/^(?:\*|-)\s+(.*)$/);
+    if (bulletMatch) {
+      const itemText = bulletMatch[1].trim();
+      const last = blocks[blocks.length - 1];
+      if (last && last.type === "list") {
+        last.items.push(itemText);
+      } else {
+        blocks.push({ type: "list", items: [itemText] });
+      }
+    } else {
+      blocks.push({ type: "paragraph", text: line });
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      {blocks.map((block, idx) => {
+        if (block.type === "list") {
+          return (
+            <ul key={idx} className="space-y-1.5 pl-1">
+              {block.items.map((item, itemIdx) => (
+                <li key={itemIdx} className="flex items-start gap-2">
+                  <span
+                    aria-hidden="true"
+                    className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400"
+                  />
+                  <span>{renderInlineBold(item)}</span>
+                </li>
+              ))}
+            </ul>
+          );
+        }
+        return <p key={idx}>{renderInlineBold(block.text)}</p>;
+      })}
+    </div>
+  );
+}
 
 export function SupportChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
@@ -122,27 +185,27 @@ export function SupportChatWidget() {
   const showStarterPills = messages.length <= 1 && !isLoading;
 
   return (
-    <div className="no-print fixed right-4 bottom-20 z-40 flex flex-col items-end md:right-6 md:bottom-6">
+    <div className="no-print fixed right-4 bottom-20 z-50 flex flex-col items-end md:right-6 md:bottom-6">
       {isOpen && (
         <section
           aria-label="TradeQuote Assistant Chat"
-          className="glass-panel-elevated mb-3 flex w-[calc(100vw-2rem)] max-w-[380px] flex-col overflow-hidden rounded-2xl border border-amber-400/25 bg-[#080C15]/95 shadow-[0_24px_70px_-18px_rgba(0,0,0,0.92)]"
+          className="mb-3 flex w-[calc(100vw-2rem)] max-w-[390px] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0B0F19] shadow-2xl shadow-black/80"
         >
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-white/10 bg-gradient-to-r from-[#0C1220] via-[#111827] to-[#0C1220] px-4 py-3.5">
+          <div className="flex items-center justify-between border-b border-white/10 bg-[#0E1422] px-4 py-3.5">
             <div className="flex items-center gap-2.5">
-              <div className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-amber-400/35 bg-amber-400/10 text-amber-300">
+              <div className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-amber-400/35 bg-[#1B1710] text-amber-300">
                 <Sparkles className="h-4 w-4" />
                 <span
                   aria-hidden="true"
-                  className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0C1220]"
+                  className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0E1422]"
                 />
               </div>
               <div>
-                <h2 className="text-sm font-semibold tracking-tight text-slate-100">
+                <h2 className="text-sm font-semibold tracking-tight text-white">
                   TradeQuote Assistant
                 </h2>
-                <p className="flex items-center gap-1.5 text-[11px] text-emerald-400/90">
+                <p className="flex items-center gap-1.5 text-[11px] text-emerald-400">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                   Online • UK Trade Concierge
                 </p>
@@ -153,7 +216,7 @@ export function SupportChatWidget() {
               type="button"
               onClick={() => setIsOpen(false)}
               aria-label="Close TradeQuote Assistant"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-slate-400 transition hover:border-amber-400/30 hover:text-slate-100"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-[#141B2B] text-slate-300 transition hover:border-amber-400/40 hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>
@@ -162,7 +225,7 @@ export function SupportChatWidget() {
           {/* Messages */}
           <div
             ref={scrollRef}
-            className="flex max-h-[340px] min-h-[240px] flex-col gap-3 overflow-y-auto px-4 py-4"
+            className="flex max-h-[340px] min-h-[240px] flex-col gap-3 overflow-y-auto bg-[#0B0F19] px-4 py-4"
           >
             {messages.map((msg) => {
               const isUser = msg.role === "user";
@@ -172,13 +235,13 @@ export function SupportChatWidget() {
                   className={`flex ${isUser ? "justify-end" : "justify-start"}`}
                 >
                   <div
-                    className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap ${
+                    className={`max-w-[86%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
                       isUser
-                        ? "rounded-br-sm border border-amber-400/35 bg-gradient-to-br from-amber-400/20 to-amber-500/10 text-amber-50"
-                        : "rounded-bl-sm border border-white/10 bg-white/[0.04] text-slate-200"
+                        ? "rounded-br-sm border border-amber-400/40 bg-[#1F1A10] text-amber-50"
+                        : "rounded-bl-sm border border-white/10 bg-[#131926] text-slate-100"
                     }`}
                   >
-                    {msg.content}
+                    {isUser ? msg.content : renderFormattedMessage(msg.content)}
                   </div>
                 </div>
               );
@@ -195,7 +258,7 @@ export function SupportChatWidget() {
                       key={question}
                       type="button"
                       onClick={() => void sendMessage(question)}
-                      className="rounded-full border border-amber-400/30 bg-amber-400/[0.07] px-3 py-1.5 text-left text-xs font-medium text-amber-200 transition hover:border-amber-400/60 hover:bg-amber-400/15"
+                      className="rounded-full border border-amber-400/35 bg-[#161922] px-3 py-1.5 text-left text-xs font-medium text-amber-200 transition hover:border-amber-400/70 hover:bg-[#1F1C14]"
                     >
                       {question}
                     </button>
@@ -208,7 +271,7 @@ export function SupportChatWidget() {
               <div className="flex justify-start">
                 <div
                   aria-label="TradeQuote Assistant is typing"
-                  className="flex items-center gap-1.5 rounded-2xl rounded-bl-sm border border-white/10 bg-white/[0.04] px-3.5 py-3"
+                  className="flex items-center gap-1.5 rounded-2xl rounded-bl-sm border border-white/10 bg-[#131926] px-3.5 py-3"
                 >
                   <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-amber-400 [animation-delay:-0.25s]" />
                   <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-amber-400 [animation-delay:-0.12s]" />
@@ -218,7 +281,7 @@ export function SupportChatWidget() {
             )}
 
             {errorMsg && (
-              <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+              <div className="rounded-xl border border-rose-500/40 bg-[#231018] px-3 py-2 text-xs text-rose-200">
                 {errorMsg}
               </div>
             )}
@@ -227,9 +290,9 @@ export function SupportChatWidget() {
           {/* Composer */}
           <form
             onSubmit={handleSubmit}
-            className="border-t border-white/10 bg-[#06090F]/80 p-3"
+            className="border-t border-white/10 bg-[#090D16] p-3"
           >
-            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 focus-within:border-amber-400/50 focus-within:ring-1 focus-within:ring-amber-400/30">
+            <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-[#121826] px-3 py-1.5 focus-within:border-amber-400/60 focus-within:ring-1 focus-within:ring-amber-400/30">
               <input
                 ref={inputRef}
                 type="text"
@@ -238,7 +301,7 @@ export function SupportChatWidget() {
                 maxLength={1000}
                 placeholder="Ask about VAT, pricing, logos..."
                 disabled={isLoading}
-                className="w-full bg-transparent py-1 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none disabled:opacity-60"
+                className="w-full bg-transparent py-1 text-sm text-white placeholder:text-slate-400 focus:outline-none disabled:opacity-60"
               />
               <button
                 type="submit"
@@ -252,20 +315,23 @@ export function SupportChatWidget() {
           </form>
 
           {/* Human Support Footer */}
-          <div className="flex items-center justify-between border-t border-white/[0.07] bg-[#05070C] px-4 py-2.5 text-[11px] text-slate-400">
-            <a
-              href="tel:01615313204"
-              className="inline-flex items-center gap-1.5 font-medium text-amber-300/90 transition hover:text-amber-200"
-            >
-              <Phone className="h-3 w-3" />
-              Contact Human Support (0161 531 3204)
-            </a>
-            <a
-              href="mailto:crelvantastudio@proton.me"
-              className="text-slate-400 underline-offset-2 transition hover:text-slate-200 hover:underline"
-            >
-              Email
-            </a>
+          <div className="flex flex-col gap-1.5 border-t border-white/10 bg-[#070A12] px-4 py-2.5 text-[11.5px] text-slate-300">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <a
+                href="tel:+441615313204"
+                className="inline-flex items-center gap-1.5 font-medium text-amber-300 transition hover:text-amber-200"
+              >
+                <Phone className="h-3 w-3 shrink-0" />
+                <span>0161 531 3204</span>
+              </a>
+              <a
+                href="mailto:crelvantastudio@proton.me"
+                className="inline-flex items-center gap-1.5 font-medium text-slate-200 transition hover:text-amber-200 hover:underline underline-offset-2"
+              >
+                <Mail className="h-3 w-3 shrink-0 text-amber-300/90" />
+                <span>crelvantastudio@proton.me</span>
+              </a>
+            </div>
           </div>
         </section>
       )}
@@ -276,7 +342,7 @@ export function SupportChatWidget() {
         onClick={() => setIsOpen((prev) => !prev)}
         aria-expanded={isOpen}
         aria-label={isOpen ? "Close TradeQuote Assistant" : "Ask TradeQuote AI"}
-        className="group inline-flex items-center gap-2.5 rounded-full border border-amber-400/40 bg-[#0A0F1A]/90 px-4 py-2.5 text-sm font-semibold text-slate-100 shadow-[0_14px_38px_-10px_rgba(0,0,0,0.85)] ring-1 ring-amber-400/25 backdrop-blur-xl transition hover:border-amber-300/70 hover:bg-[#101829] hover:ring-amber-300/45"
+        className="group inline-flex items-center gap-2.5 rounded-full border border-amber-400/45 bg-[#0B0F19] px-4 py-2.5 text-sm font-semibold text-white shadow-2xl shadow-black/80 ring-1 ring-amber-400/25 transition hover:border-amber-300/75 hover:bg-[#131926] hover:ring-amber-300/45"
       >
         <span className="relative flex h-2.5 w-2.5">
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
