@@ -1059,7 +1059,7 @@ export function GrowthCommandCenter({
 
                       <p className="rounded-xl border border-white/[0.08] bg-[#06090F]/80 p-3 text-xs leading-relaxed text-slate-200">
                         {currentQueueLead.customPitch ||
-                          `Hi ${currentQueueLead.contactName || currentQueueLead.businessName}, saw you cover ${currentQueueLead.area} for ${currentQueueLead.trade} work — built a 20-second voice-to-PDF quote tool for UK trades. Fancy trying 2 free quotes?`}
+                          `Hi ${currentQueueLead.contactName || currentQueueLead.businessName}, saw your ${currentQueueLead.trade.toLowerCase()} work around ${currentQueueLead.area} — quick one from Michael here in Manchester. I built a 20-second voice-to-PDF quote tool for UK trades with 20% VAT & 3 free quotes (no card needed). Want me to send over a 15-sec demo video & the link?`}
                       </p>
 
                       <div className="flex flex-wrap items-center gap-2">
@@ -1071,11 +1071,11 @@ export function GrowthCommandCenter({
                                   currentQueueLead.phone
                                 )}?text=${encodeURIComponent(
                                   currentQueueLead.customPitch ||
-                                    `Hi ${currentQueueLead.contactName || currentQueueLead.businessName}, fancy trying 2 free quotes in TradeQuote AI?`
+                                    `Hi ${currentQueueLead.contactName || currentQueueLead.businessName}, saw your ${currentQueueLead.trade.toLowerCase()} work around ${currentQueueLead.area} — quick one from Michael here in Manchester. I built a 20-second voice-to-PDF quote tool for UK trades with 20% VAT & 3 free quotes (no card needed). Want me to send over a 15-sec demo video & the link?`
                                 )}`
                               : `https://wa.me/?text=${encodeURIComponent(
                                   currentQueueLead.customPitch ||
-                                    `Hi ${currentQueueLead.contactName || currentQueueLead.businessName}, fancy trying 2 free quotes in TradeQuote AI?`
+                                    `Hi ${currentQueueLead.contactName || currentQueueLead.businessName}, saw your ${currentQueueLead.trade.toLowerCase()} work around ${currentQueueLead.area} — quick one from Michael here in Manchester. I built a 20-second voice-to-PDF quote tool for UK trades with 20% VAT & 3 free quotes (no card needed). Want me to send over a 15-sec demo video & the link?`
                                 )}`
                           }
                           target="_blank"
@@ -1235,7 +1235,7 @@ export function GrowthCommandCenter({
                   const waPhone = formatUkWhatsAppNumber(lead.phone);
                   const pitchText =
                     lead.customPitch ||
-                    `Hi ${lead.contactName || lead.businessName}, saw you cover ${lead.area} for ${lead.trade} work — built a 20-second voice-to-PDF quote tool for UK trades. Fancy trying 2 free quotes?`;
+                    `Hi ${lead.contactName || lead.businessName}, saw your ${lead.trade.toLowerCase()} work around ${lead.area} — quick one from Michael here in Manchester. I built a 20-second voice-to-PDF quote tool for UK trades with 20% VAT & 3 free quotes (no card needed). Want me to send over a 15-sec demo video & the link?`;
                   const waHref = waPhone
                     ? `https://wa.me/${waPhone}?text=${encodeURIComponent(pitchText)}`
                     : `https://wa.me/?text=${encodeURIComponent(pitchText)}`;

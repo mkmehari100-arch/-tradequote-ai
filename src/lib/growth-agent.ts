@@ -170,18 +170,18 @@ export async function generateLeadPitch(lead: {
   trade: string;
   area?: string;
 }): Promise<string> {
-  const fallback = `Hi ${lead.contactName || lead.businessName}, saw ${lead.businessName} covering ${lead.area || "the local area"} for ${lead.trade} work. Quick question — how many evenings a week do you lose typing up quotes? We built TradeQuote AI for UK ${lead.trade}s: speak a 20-second voice note in the van and get a branded A4 PDF with 20% VAT ready to WhatsApp straight to your customer. Fancy testing 2 free quotes (no signup)?`;
+  const fallback = `Hi ${lead.contactName || lead.businessName}, saw ${lead.businessName} covering ${lead.area || "the local area"} for ${lead.trade} work. Quick question — how many evenings a week do you lose typing up quotes? I built TradeQuote AI for UK ${lead.trade}s: speak a 20-second voice note in the van and get a branded A4 PDF with 20% VAT ready to WhatsApp straight to your customer. Try 3 free quotes (no card needed). Cheers, Michael (TradeQuote AI)`;
 
   try {
     const res = await runGeminiContent({
       systemInstruction:
-        "You write short, friendly, zero-fluff UK WhatsApp/email cold outreach messages for TradeQuote AI (voice-note to branded A4 PDF quote app for UK tradespeople). Max 65 words. Sound like a real UK founder, never robotic or salesy. Mention their business name, trade, and local area naturally.",
-      prompt: `Write a personalised outreach pitch for:\nBusiness: ${lead.businessName}\nContact: ${lead.contactName || "Owner"}\nTrade: ${lead.trade}\nArea: ${lead.area || "Manchester, UK"}`,
+        "You write short, friendly, zero-fluff UK WhatsApp/email cold outreach messages for TradeQuote AI (voice-note to branded A4 PDF quote app for UK tradespeople). Max 65 words. Sound like a real UK founder, never robotic or salesy. Mention their business name, trade, and local area naturally. Never use placeholders like [Your Name] or [Company]. Always sign off naturally as 'Cheers, Michael (TradeQuote AI)' and mention 3 free quotes (no card needed).",
+      prompt: `Write a personalised outreach pitch for:\nBusiness: ${lead.businessName}\nContact: ${lead.contactName || "Owner"}\nTrade: ${lead.trade}\nArea: ${lead.area || "Manchester, UK"}\n\nNever use placeholders like [Your Name] or [Company]. Always sign off naturally as 'Cheers, Michael (TradeQuote AI)' and mention 3 free quotes (no card needed).`,
       temperature: 0.55,
     });
-    return res?.text || fallback;
+    return (res?.text || fallback).replace(/\[Your Name\]/gi, "Michael");
   } catch {
-    return fallback;
+    return fallback.replace(/\[Your Name\]/gi, "Michael");
   }
 }
 
