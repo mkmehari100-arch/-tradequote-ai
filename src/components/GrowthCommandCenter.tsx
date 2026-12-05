@@ -27,8 +27,25 @@ import {
   TrendingUp,
   FileText,
   Clock,
+  Video,
+  Search,
+  Send,
+  CalendarClock,
+  Save,
+  ExternalLink,
 } from "lucide-react";
 import { formatGBP, formatUKDate } from "@/lib/defaults";
+import { VideoAdStudio } from "./VideoAdStudio";
+
+export interface AgentConfigData {
+  id: string;
+  autoDiscoverEnabled: boolean;
+  dailyLeadTarget: number;
+  preferredSendHourUk: number;
+  targetRegions: string;
+  targetTrades: string;
+  lastDiscoveryRunAt: string | null;
+}
 
 export interface GrowthMetrics {
   totalUsers: number;
@@ -58,6 +75,7 @@ export interface GrowthLeadRow {
   area: string;
   phone: string;
   email: string;
+  sourceUrl?: string | null;
   status: string;
   customPitch: string;
   lastContactedAt: string | null;
@@ -86,6 +104,7 @@ export interface SystemLogRow {
 
 interface GrowthCommandCenterProps {
   adminEmail: string;
+  initialAgentConfig: AgentConfigData;
   metrics: GrowthMetrics;
   lifecycleUsers: LifecycleUserRow[];
   initialLeads: GrowthLeadRow[];
@@ -93,7 +112,7 @@ interface GrowthCommandCenterProps {
   initialLogs: SystemLogRow[];
 }
 
-type AdminTab = "overview" | "leads" | "ads" | "monitor";
+type AdminTab = "overview" | "leads" | "ads" | "video" | "monitor";
 
 const LEAD_STATUSES = ["NEW", "CONTACTED", "REPLIED", "TRIALING", "PAID"];
 
@@ -141,8 +160,34 @@ function parseCsvLeads(rawCsv: string) {
     .filter((row) => row.businessName.length > 0);
 }
 
+function getUkBusinessHoursStatus(): {
+  ukTimeLabel: string;
+  isWithinHours: boolean;
+} {
+  try {
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/London",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(now);
+    const hour = Number(parts.find((p) => p.type === "hour")?.value ?? 12);
+    const minute = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
+    const totalMins = hour * 60 + minute;
+    const isWithinHours = totalMins >= 8 * 60 && totalMins <= 19 * 60 + 30;
+    return {
+      ukTimeLabel: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")} UK`,
+      isWithinHours,
+    };
+  } catch {
+    return { ukTimeLabel: "UK Time", isWithinHours: true };
+  }
+}
+
 export function GrowthCommandCenter({
   adminEmail,
+  initialAgentConfig,
   metrics,
   lifecycleUsers,
   initialLeads,
@@ -155,10 +200,20 @@ export function GrowthCommandCenter({
   const [campaigns, setCampaigns] =
     useState<MarketingCampaignRow[]>(initialCampaigns);
   const [logs, setLogs] = useState<SystemLogRow[]>(initialLogs);
+  const [agentConfig, setAgentConfig] =
+    useState<AgentConfigData>(initialAgentConfig);
+  const [isSavingConfig, setIsSavingConfig] = useState(false);
 
   const [isRunningAgent, setIsRunningAgent] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Lead discovery & smart queue state
+  const [discoverRegion, setDiscoverRegion] = useState("Stretford");
+  const [discoverTrade, setDiscoverTrade] = useState("Plumber");
+  const [isDiscovering, setIsDiscovering] = useState(false);
+  const [smartQueueActive, setSmartQueueActive] = useState(false);
+  const [queueSkippedIds, setQueueSkippedIds] = useState<string[]>([]);
 
   // Add lead form state
   const [businessName, setBusinessName] = useState("");
@@ -182,11 +237,69 @@ export function GrowthCommandCenter({
   const [channelFilter, setChannelFilter] = useState<string>("ALL");
   const [isGeneratingAds, setIsGeneratingAds] = useState(false);
 
+  const ukStatus = getUkBusinessHoursStatus();
+  const newQueueLeads = leads.filter(
+    (l) => l.status === "NEW" && !queueSkippedIds.includes(l.id)
+  );
+  const currentQueueLead = newQueueLeads[0] || null;
+
   const showToast = (msg: string) => {
     setToast(msg);
     window.setTimeout(() => {
       setToast((curr) => (curr === msg ? null : curr));
     }, 3500);
+  };
+
+  const handleSaveAgentConfig = async () => {
+    setIsSavingConfig(true);
+    try {
+      const res = await fetch("/api/admin/agent-config", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(agentConfig),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not save schedule");
+      setAgentConfig(data);
+      showToast("Saved Agent Schedule & Discovery Targets.");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to save schedule");
+    } finally {
+      setIsSavingConfig(false);
+    }
+  };
+
+  const handleDiscoverLeadsNow = async () => {
+    setIsDiscovering(true);
+    try {
+      const res = await fetch("/api/admin/discover-leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          region: discoverRegion,
+          trade: discoverTrade,
+          limit: Math.min(agentConfig.dailyLeadTarget, 10),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Lead discovery failed");
+      if (Array.isArray(data.leads) && data.leads.length > 0) {
+        setLeads((prev) => [...data.leads, ...prev]);
+      }
+      showToast(
+        `Discovered ${data.discovered} new ${data.trade} lead(s) in ${data.region}${
+          data.skippedDuplicates > 0
+            ? ` (${data.skippedDuplicates} duplicates skipped)`
+            : ""
+        }.`
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Could not discover leads"
+      );
+    } finally {
+      setIsDiscovering(false);
+    }
   };
 
   const copyText = async (id: string, text: string, label: string) => {
@@ -391,6 +504,11 @@ export function GrowthCommandCenter({
       badge: campaigns.length,
     },
     {
+      id: "video",
+      label: "Video Ad Studio",
+      icon: Video,
+    },
+    {
       id: "monitor",
       label: "System Monitor",
       icon: ShieldAlert,
@@ -571,6 +689,188 @@ export function GrowthCommandCenter({
               </div>
             </div>
 
+            {/* Agent Schedule & Targets Card */}
+            <section className="glass-panel rounded-2xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <CalendarClock className="h-4 w-4 text-amber-400" />
+                  <div>
+                    <h2 className="text-base font-bold text-white">
+                      Agent Schedule &amp; Discovery Targets
+                    </h2>
+                    <p className="text-xs text-slate-400">
+                      Controls autonomous daily lead discovery (08:00 UTC Vercel Cron)
+                      and UK outreach timing.
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] font-bold ${
+                    ukStatus.isWithinHours
+                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                      : "border-amber-500/40 bg-amber-500/15 text-amber-300"
+                  }`}
+                >
+                  <Clock className="h-3.5 w-3.5" />
+                  {ukStatus.ukTimeLabel} •{" "}
+                  {ukStatus.isWithinHours
+                    ? "UK Business Hours (08:00–19:30)"
+                    : "Outside UK Send Window"}
+                </span>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-3">
+                {/* Auto-Discover Toggle */}
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#06090F]/70 p-3.5">
+                  <div>
+                    <p className="text-xs font-bold text-white">
+                      Auto-Lead Discovery
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      Find UK trades daily
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    id="toggle-auto-discover"
+                    role="switch"
+                    aria-checked={agentConfig.autoDiscoverEnabled}
+                    onClick={() =>
+                      setAgentConfig((prev) => ({
+                        ...prev,
+                        autoDiscoverEnabled: !prev.autoDiscoverEnabled,
+                      }))
+                    }
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                      agentConfig.autoDiscoverEnabled
+                        ? "bg-amber-500"
+                        : "bg-slate-700"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-slate-950 transition-transform ${
+                        agentConfig.autoDiscoverEnabled
+                          ? "translate-x-6"
+                          : "translate-x-1"
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {/* Daily Lead Target */}
+                <div className="rounded-xl border border-white/[0.08] bg-[#06090F]/70 p-3.5 space-y-2">
+                  <p className="text-xs font-bold text-white">
+                    Daily Lead Target
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[5, 10, 20].map((target) => (
+                      <button
+                        key={target}
+                        type="button"
+                        onClick={() =>
+                          setAgentConfig((prev) => ({
+                            ...prev,
+                            dailyLeadTarget: target,
+                          }))
+                        }
+                        className={`rounded-lg py-1.5 font-mono text-xs font-bold transition ${
+                          agentConfig.dailyLeadTarget === target
+                            ? "bg-amber-500 text-slate-950"
+                            : "border border-white/[0.08] bg-white/[0.03] text-slate-300 hover:text-white"
+                        }`}
+                      >
+                        {target}/day
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Preferred UK Outreach Hour */}
+                <div className="rounded-xl border border-white/[0.08] bg-[#06090F]/70 p-3.5 space-y-2">
+                  <label
+                    htmlFor="select-uk-send-hour"
+                    className="block text-xs font-bold text-white"
+                  >
+                    Preferred UK Outreach Hour
+                  </label>
+                  <select
+                    id="select-uk-send-hour"
+                    value={agentConfig.preferredSendHourUk}
+                    onChange={(e) =>
+                      setAgentConfig((prev) => ({
+                        ...prev,
+                        preferredSendHourUk: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full rounded-lg border border-white/[0.1] bg-[#06090F] px-2.5 py-1.5 font-mono text-xs font-bold text-amber-300 focus:border-amber-400 focus:outline-none"
+                  >
+                    <option value={8}>08:00 UK (Morning Van Window)</option>
+                    <option value={9}>09:00 UK</option>
+                    <option value={12}>12:00 UK (Lunch Break)</option>
+                    <option value={17}>17:00 UK (End of Site Day)</option>
+                    <option value={19}>19:00 UK (Evening Admin)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-400">
+                    Target UK Regions (comma-separated rotation)
+                  </label>
+                  <input
+                    type="text"
+                    value={agentConfig.targetRegions}
+                    onChange={(e) =>
+                      setAgentConfig((prev) => ({
+                        ...prev,
+                        targetRegions: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-xl border border-white/[0.1] bg-[#06090F]/80 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-400">
+                    Target UK Trades (comma-separated rotation)
+                  </label>
+                  <input
+                    type="text"
+                    value={agentConfig.targetTrades}
+                    onChange={(e) =>
+                      setAgentConfig((prev) => ({
+                        ...prev,
+                        targetTrades: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-xl border border-white/[0.1] bg-[#06090F]/80 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <p className="font-mono text-[11px] text-slate-500">
+                  {agentConfig.lastDiscoveryRunAt
+                    ? `Last lead discovery: ${formatUKDate(agentConfig.lastDiscoveryRunAt)}`
+                    : "Discovery ready to run"}
+                </p>
+                <button
+                  type="button"
+                  id="btn-save-agent-config"
+                  disabled={isSavingConfig}
+                  onClick={handleSaveAgentConfig}
+                  className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-extrabold text-slate-950 transition hover:bg-amber-400 disabled:opacity-60"
+                >
+                  {isSavingConfig ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" />
+                  )}
+                  Save Schedule
+                </button>
+              </div>
+            </section>
+
             {/* Lifecycle Retention Queue */}
             <section className="glass-panel rounded-2xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -644,6 +944,202 @@ export function GrowthCommandCenter({
         {/* TAB 2: AI Lead Pipeline & 1-Click Outreach */}
         {activeTab === "leads" && (
           <div className="space-y-6">
+            {/* Autonomous Lead Discovery + Smart Send Queue Bar */}
+            <section className="glass-panel-elevated rounded-2xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-bold uppercase tracking-wider text-amber-400">
+                    Autonomous UK Lead Discovery (Live Google Search)
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Searches public UK listings for independent sole traders,
+                    deduplicates, and writes custom WhatsApp pitches.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  id="btn-toggle-smart-queue"
+                  onClick={() => setSmartQueueActive((v) => !v)}
+                  className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+                    smartQueueActive
+                      ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-200"
+                      : "border-white/[0.12] bg-white/[0.05] text-slate-200 hover:bg-white/[0.1]"
+                  }`}
+                >
+                  <Send className="h-3.5 w-3.5 text-amber-400" />
+                  Smart Send Queue ({newQueueLeads.length} NEW)
+                </button>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <select
+                  aria-label="Discovery region"
+                  value={discoverRegion}
+                  onChange={(e) => setDiscoverRegion(e.target.value)}
+                  className="rounded-xl border border-white/[0.1] bg-[#06090F] px-3.5 py-2.5 text-sm text-white focus:border-amber-400 focus:outline-none"
+                >
+                  {agentConfig.targetRegions
+                    .split(",")
+                    .map((r) => r.trim())
+                    .filter(Boolean)
+                    .map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                </select>
+
+                <select
+                  aria-label="Discovery trade"
+                  value={discoverTrade}
+                  onChange={(e) => setDiscoverTrade(e.target.value)}
+                  className="rounded-xl border border-white/[0.1] bg-[#06090F] px-3.5 py-2.5 text-sm text-white focus:border-amber-400 focus:outline-none"
+                >
+                  {agentConfig.targetTrades
+                    .split(",")
+                    .map((t) => t.trim())
+                    .filter(Boolean)
+                    .map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                </select>
+
+                <button
+                  type="button"
+                  id="btn-discover-leads-now"
+                  disabled={isDiscovering}
+                  onClick={handleDiscoverLeadsNow}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-md shadow-amber-500/20 transition hover:bg-amber-400 disabled:opacity-60"
+                >
+                  {isDiscovering ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Searching UK Listings…
+                    </>
+                  ) : (
+                    <>
+                      <Search className="h-4 w-4" />
+                      Discover Leads Now
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {/* Smart Send Queue Interactive Stepper */}
+              {smartQueueActive && (
+                <div className="rounded-2xl border border-emerald-500/35 bg-emerald-500/[0.06] p-4 space-y-3">
+                  {currentQueueLead ? (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                          Smart Queue • {newQueueLeads.length} NEW Lead
+                          {newQueueLeads.length === 1 ? "" : "s"} Ready
+                        </span>
+                        <span className="font-mono text-xs text-slate-300">
+                          {currentQueueLead.trade} • {currentQueueLead.area}
+                        </span>
+                      </div>
+
+                      <div>
+                        <p className="text-base font-extrabold text-white">
+                          {currentQueueLead.businessName}
+                        </p>
+                        <p className="text-xs text-slate-300">
+                          {[
+                            currentQueueLead.contactName,
+                            currentQueueLead.phone,
+                            currentQueueLead.email,
+                          ]
+                            .filter(Boolean)
+                            .join(" • ")}
+                        </p>
+                      </div>
+
+                      <p className="rounded-xl border border-white/[0.08] bg-[#06090F]/80 p-3 text-xs leading-relaxed text-slate-200">
+                        {currentQueueLead.customPitch ||
+                          `Hi ${currentQueueLead.contactName || currentQueueLead.businessName}, saw you cover ${currentQueueLead.area} for ${currentQueueLead.trade} work — built a 20-second voice-to-PDF quote tool for UK trades. Fancy trying 2 free quotes?`}
+                      </p>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <a
+                          id="btn-queue-send-next"
+                          href={
+                            formatUkWhatsAppNumber(currentQueueLead.phone)
+                              ? `https://wa.me/${formatUkWhatsAppNumber(
+                                  currentQueueLead.phone
+                                )}?text=${encodeURIComponent(
+                                  currentQueueLead.customPitch ||
+                                    `Hi ${currentQueueLead.contactName || currentQueueLead.businessName}, fancy trying 2 free quotes in TradeQuote AI?`
+                                )}`
+                              : `https://wa.me/?text=${encodeURIComponent(
+                                  currentQueueLead.customPitch ||
+                                    `Hi ${currentQueueLead.contactName || currentQueueLead.businessName}, fancy trying 2 free quotes in TradeQuote AI?`
+                                )}`
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => {
+                            void handleLeadStatus(
+                              currentQueueLead.id,
+                              "CONTACTED"
+                            );
+                          }}
+                          className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 transition hover:bg-emerald-400 sm:flex-initial"
+                        >
+                          <MessageSquare className="h-4 w-4" />
+                          Open WhatsApp &amp; Mark Contacted →
+                        </a>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setQueueSkippedIds((prev) => [
+                              ...prev,
+                              currentQueueLead.id,
+                            ])
+                          }
+                          className="rounded-xl border border-white/[0.1] bg-white/[0.05] px-3.5 py-2.5 text-xs font-semibold text-slate-300 hover:bg-white/[0.1]"
+                        >
+                          Skip for Now
+                        </button>
+
+                        {currentQueueLead.sourceUrl && (
+                          <a
+                            href={currentQueueLead.sourceUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 hover:underline"
+                          >
+                            Source
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-200">
+                      <span>
+                        All NEW leads in the queue have been contacted! Click{" "}
+                        <strong>Discover Leads Now</strong> to pull fresh UK
+                        trades.
+                      </span>
+                      {queueSkippedIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setQueueSkippedIds([])}
+                          className="underline text-amber-300"
+                        >
+                          Reset skipped ({queueSkippedIds.length})
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+
             {/* Add Lead Form + CSV Import Button */}
             <form
               onSubmit={handleAddLead}
@@ -974,7 +1470,10 @@ export function GrowthCommandCenter({
           </div>
         )}
 
-        {/* TAB 4: Self-Healing System Monitor */}
+        {/* TAB 4: 15-Second Vertical Video Ad Studio */}
+        {activeTab === "video" && <VideoAdStudio onNotify={showToast} />}
+
+        {/* TAB 5: Self-Healing System Monitor */}
         {activeTab === "monitor" && (
           <div className="space-y-4">
             {logs.length === 0 ? (

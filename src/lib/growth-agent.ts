@@ -2,6 +2,7 @@ import { Type, type Schema } from "@google/genai";
 import { prisma } from "./prisma";
 import { runGeminiContent } from "./gemini";
 import { logSystemEvent } from "./system-logger";
+import { discoverUkTradeLeads } from "./lead-discovery";
 
 const CAMPAIGN_BATCH_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -190,6 +191,7 @@ export interface GrowthAgentRunSummary {
   upgradeOffersQueued: number;
   emailsSentViaResend: number;
   campaignsGenerated: number;
+  leadsDiscovered: number;
   ranAt: string;
 }
 
@@ -203,6 +205,7 @@ export async function runGrowthAgent(
   let upgradeOffersQueued = 0;
   let emailsSentViaResend = 0;
   let campaignsGenerated = 0;
+  let leadsDiscovered = 0;
 
   // 1. Identify users stuck at 0 quotes after 24h -> NUDGE_FIRST_QUOTE
   const stuckUsers = await prisma.user.findMany({
@@ -272,20 +275,62 @@ export async function runGrowthAgent(
     campaignsGenerated = batch.length;
   }
 
-  // 4. Record INFO heartbeat into SystemLog
+  // 4. Autonomous UK Lead Discovery (if enabled in AgentConfig)
+  const agentConfig = await prisma.agentConfig.upsert({
+    where: { id: "default" },
+    update: {},
+    create: { id: "default" },
+  });
+
+  if (agentConfig.autoDiscoverEnabled) {
+    const regions = agentConfig.targetRegions
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const trades = agentConfig.targetTrades
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const dayIndex = Math.floor(now.getTime() / (24 * 60 * 60 * 1000));
+    const region =
+      regions.length > 0 ? regions[dayIndex % regions.length] : "Stretford";
+    const trade =
+      trades.length > 0 ? trades[dayIndex % trades.length] : "Plumber";
+
+    try {
+      const discovery = await discoverUkTradeLeads({
+        region,
+        trade,
+        limit: Math.min(agentConfig.dailyLeadTarget, 10),
+      });
+      leadsDiscovered = discovery.discovered;
+    } catch (err) {
+      await logSystemEvent({
+        severity: "WARN",
+        source: "growth-agent/discovery",
+        message: `Auto lead discovery skipped: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      });
+    }
+  }
+
+  // 5. Record INFO heartbeat into SystemLog
   const summary: GrowthAgentRunSummary = {
     triggerSource,
     nudgedFirstQuote,
     upgradeOffersQueued,
     emailsSentViaResend,
     campaignsGenerated,
+    leadsDiscovered,
     ranAt: now.toISOString(),
   };
 
   await logSystemEvent({
     severity: "INFO",
     source: "growth-agent/heartbeat",
-    message: `Growth Agent run (${triggerSource}) completed: ${nudgedFirstQuote} first-quote nudges, ${upgradeOffersQueued} upgrade offers, ${campaignsGenerated} campaigns generated, ${emailsSentViaResend} Resend emails sent.`,
+    message: `Growth Agent run (${triggerSource}) completed: ${nudgedFirstQuote} nudges, ${upgradeOffersQueued} upgrade offers, ${campaignsGenerated} ads generated, ${leadsDiscovered} local leads discovered, ${emailsSentViaResend} Resend emails sent.`,
   });
 
   return summary;

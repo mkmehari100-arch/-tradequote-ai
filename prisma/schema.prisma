@@ -69,6 +69,8 @@ model GrowthLead {
   area            String    @default("Manchester")
   phone           String    @default("")
   email           String    @default("")
+  sourceUrl       String?
+  scheduledFor    DateTime?
   status          String    @default("NEW")
   customPitch     String    @default("")
   lastContactedAt DateTime?
@@ -76,6 +78,17 @@ model GrowthLead {
   updatedAt       DateTime  @updatedAt
 
   @@index([status, createdAt])
+}
+
+model AgentConfig {
+  id                  String    @id @default("default")
+  autoDiscoverEnabled Boolean   @default(true)
+  dailyLeadTarget     Int       @default(10)
+  preferredSendHourUk Int       @default(8)
+  targetRegions       String    @default("Stretford, Sale, Altrincham, Chorlton, Didsbury, Salford, Stockport")
+  targetTrades        String    @default("Plumber, Electrician, Gas Engineer, Roofer, Builder")
+  lastDiscoveryRunAt  DateTime?
+  updatedAt           DateTime  @updatedAt
 }
 
 model MarketingCampaign {

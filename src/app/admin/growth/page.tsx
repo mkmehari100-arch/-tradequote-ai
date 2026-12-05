@@ -58,6 +58,7 @@ async function GrowthAdminLoader() {
     campaigns,
     logs,
     lastHeartbeat,
+    agentConfig,
   ] = await Promise.all([
     prisma.user.count(),
     prisma.user.count({ where: { plan: "PRO" } }),
@@ -92,6 +93,11 @@ async function GrowthAdminLoader() {
       orderBy: { createdAt: "desc" },
       select: { createdAt: true },
     }),
+    prisma.agentConfig.upsert({
+      where: { id: "default" },
+      update: {},
+      create: { id: "default" },
+    }),
   ]);
 
   const unresolvedErrors = logs.filter(
@@ -101,6 +107,17 @@ async function GrowthAdminLoader() {
   return (
     <GrowthCommandCenter
       adminEmail={user.email}
+      initialAgentConfig={{
+        id: agentConfig.id,
+        autoDiscoverEnabled: agentConfig.autoDiscoverEnabled,
+        dailyLeadTarget: agentConfig.dailyLeadTarget,
+        preferredSendHourUk: agentConfig.preferredSendHourUk,
+        targetRegions: agentConfig.targetRegions,
+        targetTrades: agentConfig.targetTrades,
+        lastDiscoveryRunAt: agentConfig.lastDiscoveryRunAt
+          ? agentConfig.lastDiscoveryRunAt.toISOString()
+          : null,
+      }}
       metrics={{
         totalUsers,
         proUsers,
@@ -119,6 +136,7 @@ async function GrowthAdminLoader() {
       }))}
       initialLeads={leads.map((l) => ({
         ...l,
+        sourceUrl: l.sourceUrl ?? null,
         lastContactedAt: l.lastContactedAt
           ? l.lastContactedAt.toISOString()
           : null,
