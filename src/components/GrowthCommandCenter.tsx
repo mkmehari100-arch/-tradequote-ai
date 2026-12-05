@@ -33,6 +33,8 @@ import {
   CalendarClock,
   Save,
   ExternalLink,
+  Download,
+  Webhook,
 } from "lucide-react";
 import { formatGBP, formatUKDate } from "@/lib/defaults";
 import { VideoAdStudio } from "./VideoAdStudio";
@@ -248,6 +250,174 @@ export function GrowthCommandCenter({
     window.setTimeout(() => {
       setToast((curr) => (curr === msg ? null : curr));
     }, 3500);
+  };
+
+  const handleCopyText = async (id: string, text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      showToast(`Copied ${label}`);
+      window.setTimeout(() => {
+        setCopiedId((curr) => (curr === id ? null : curr));
+      }, 2000);
+    } catch {
+      showToast("Could not copy to clipboard");
+    }
+  };
+
+  const handleDownloadMakeBlueprint = () => {
+    const blueprint = {
+      name: "TradeQuote AI — Daily 08:30 UK Hands-Free Outreach",
+      flow: [
+        {
+          id: 1,
+          module: "http:ActionSendData",
+          version: 3,
+          parameters: {
+            handleErrors: false,
+            useNewZLibDeCompress: true,
+          },
+          mapper: {
+            url: "https://tradequote-ai-xi.vercel.app/api/automation/dispatch-batch",
+            serializeUrl: false,
+            method: "post",
+            headers: [
+              {
+                name: "Authorization",
+                value: "Bearer PASTE_YOUR_AUTOMATION_API_KEY_OR_CRON_SECRET",
+              },
+              {
+                name: "Content-Type",
+                value: "application/json",
+              },
+            ],
+            qs: [],
+            bodyType: "raw",
+            parseResponse: true,
+            contentType: "application/json",
+            data: JSON.stringify({
+              limit: 5,
+              autoDiscoverIfEmpty: true,
+            }),
+            timeout: 60,
+            shareCookies: false,
+            ca: "",
+            rejectUnauthorized: true,
+            followRedirect: true,
+            useQuerystring: false,
+            gzip: true,
+            useMtls: false,
+          },
+          metadata: {
+            designer: { x: 0, y: 0 },
+            expect: [],
+          },
+        },
+        {
+          id: 2,
+          module: "builtin:BasicFeeder",
+          version: 1,
+          parameters: {},
+          mapper: {
+            array: "{{1.data.leads}}",
+          },
+          metadata: {
+            designer: { x: 300, y: 0 },
+          },
+        },
+        {
+          id: 3,
+          module: "util:FunctionSleep",
+          version: 1,
+          parameters: {},
+          mapper: {
+            duration: "45",
+          },
+          metadata: {
+            designer: { x: 600, y: 0 },
+          },
+        },
+        {
+          id: 4,
+          module: "http:ActionSendData",
+          version: 3,
+          parameters: {
+            handleErrors: false,
+            useNewZLibDeCompress: true,
+          },
+          mapper: {
+            url: "https://REPLACE_WITH_WHATSAPP_OR_EMAIL_WEBHOOK",
+            serializeUrl: false,
+            method: "post",
+            headers: [
+              {
+                name: "Content-Type",
+                value: "application/json",
+              },
+            ],
+            qs: [],
+            bodyType: "raw",
+            parseResponse: true,
+            contentType: "application/json",
+            data: '{"toPhone":"{{2.phoneE164}}","toEmail":"{{2.email}}","businessName":"{{2.businessName}}","message":"{{2.customPitch}}"}',
+            timeout: 30,
+            shareCookies: false,
+            ca: "",
+            rejectUnauthorized: true,
+            followRedirect: true,
+            useQuerystring: false,
+            gzip: true,
+            useMtls: false,
+          },
+          metadata: {
+            designer: { x: 900, y: 0 },
+            notes: [
+              {
+                content:
+                  "Replace Module 4 with WhatsApp Business Cloud (Send a Message) or Gmail/Resend Email using {{2.phoneE164}}, {{2.email}}, and {{2.customPitch}}.",
+              },
+            ],
+          },
+        },
+      ],
+      metadata: {
+        instant: false,
+        version: 1,
+        scenario: {
+          roundtrips: 1,
+          maxErrors: 3,
+          autoCommit: true,
+          autoCommitTriggerLast: true,
+          sequential: true,
+          confidential: false,
+          dataloss: false,
+          dlq: false,
+          freshVariables: false,
+          scheduling: {
+            type: "daily",
+            time: "08:30",
+            timezone: "Europe/London",
+          },
+        },
+        designer: {
+          orphans: [],
+        },
+        zone: "eu2.make.com",
+      },
+    };
+
+    const blob = new Blob([JSON.stringify(blueprint, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "tradequote-ai-make-blueprint.json";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast("Downloaded Make.com Blueprint (.json)");
   };
 
   const handleSaveAgentConfig = async () => {
@@ -940,6 +1110,109 @@ export function GrowthCommandCenter({
                     ))}
                   </tbody>
                 </table>
+              </div>
+            </section>
+
+            {/* Make.com Hands-Free Automation Bridge */}
+            <section className="glass-panel-elevated rounded-2xl p-6 space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                    <Webhook className="h-3 w-3" />
+                    Phase 10 • Hands-Free Bridge
+                  </div>
+                  <h2 className="mt-2 font-display text-lg font-bold text-white">
+                    Make.com Hands-Free Automation Bridge
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Connect Make.com to dispatch daily outreach batches at 08:30 UK, auto-reply to inbound WhatsApp/email leads, and email your 24h digest to{" "}
+                    <span className="font-mono text-slate-300">crelvantastudio@proton.me</span>. Authenticate requests with{" "}
+                    <code className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[11px] text-amber-300">
+                      Authorization: Bearer &lt;AUTOMATION_API_KEY&gt;
+                    </code>
+                    .
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  id="btn-download-make-blueprint"
+                  onClick={handleDownloadMakeBlueprint}
+                  className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-400"
+                >
+                  <Download className="h-4 w-4" />
+                  Download Make.com Blueprint (.json)
+                </button>
+              </div>
+
+              <div className="grid gap-3">
+                {[
+                  {
+                    id: "endpoint-dispatch",
+                    method: "POST",
+                    label: "Dispatch Daily Outreach Batch",
+                    url: "https://tradequote-ai-xi.vercel.app/api/automation/dispatch-batch",
+                    desc: "Returns up to 15 NEW leads (with E.164 phone + customPitch) for Make.com Iterator & marks them CONTACTED.",
+                  },
+                  {
+                    id: "endpoint-reply",
+                    method: "POST",
+                    label: "AI Inbound Reply Handler",
+                    url: "https://tradequote-ai-xi.vercel.app/api/automation/handle-reply",
+                    desc: "Generates a TradeQuote AI UK sales reply with live app link & flags needsHuman for calls/enterprise requests.",
+                  },
+                  {
+                    id: "endpoint-digest",
+                    method: "GET",
+                    label: "24h Founder Daily Digest",
+                    url: "https://tradequote-ai-xi.vercel.app/api/automation/daily-digest",
+                    desc: "Returns 24h signups, PRO users, GBP MRR, leads contacted, replies & open errors as JSON + formatted digestText.",
+                  },
+                ].map((ep) => (
+                  <div
+                    key={ep.id}
+                    className="flex flex-col gap-2.5 rounded-xl border border-white/[0.08] bg-[#06090F]/80 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                            ep.method === "POST"
+                              ? "bg-amber-500/20 text-amber-300"
+                              : "bg-emerald-500/20 text-emerald-300"
+                          }`}
+                        >
+                          {ep.method}
+                        </span>
+                        <span className="text-xs font-semibold text-white">
+                          {ep.label}
+                        </span>
+                      </div>
+                      <p className="truncate font-mono text-[11px] text-slate-300">
+                        {ep.url}
+                      </p>
+                      <p className="text-[11px] text-slate-400">{ep.desc}</p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleCopyText(ep.id, ep.url, ep.label)}
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08]"
+                    >
+                      {copiedId === ep.id ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          Copy URL
+                        </>
+                      )}
+                    </button>
+                  </div>
+                ))}
               </div>
             </section>
           </div>
