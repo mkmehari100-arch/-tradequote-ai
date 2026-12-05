@@ -1,6 +1,11 @@
 import { GoogleGenAI } from "@google/genai";
 import { prisma } from "./prisma";
 import { logSystemEvent } from "./system-logger";
+import { isModelNotFoundError, isQuotaOrRateLimitError } from "./gemini";
+
+const LIVE_APP_URL = "https://tradequote-ai-xi.vercel.app";
+const QUOTA_EXHAUSTED_WARNING =
+  "Gemini Search daily quota reached — resets tomorrow, or use Import CSV anytime";
 
 export interface DiscoveredLeadCandidate {
   businessName: string;
@@ -10,6 +15,7 @@ export interface DiscoveredLeadCandidate {
   phone: string;
   email: string;
   sourceUrl: string | null;
+  customPitch: string;
 }
 
 export interface DiscoverLeadsResult {
@@ -17,6 +23,7 @@ export interface DiscoverLeadsResult {
   trade: string;
   discovered: number;
   skippedDuplicates: number;
+  warning?: string;
   leads: Array<{
     id: string;
     businessName: string;
@@ -68,7 +75,44 @@ function buildQuickPitch(lead: {
   area: string;
 }): string {
   const greeting = lead.contactName || lead.businessName;
-  return `Hi ${greeting}, saw ${lead.businessName} covering ${lead.area} for ${lead.trade} work. Quick question — how many evenings a week do you lose typing up quotes? We built TradeQuote AI for UK ${lead.trade}s: speak a 20-second voice note in the van and get a branded A4 PDF with 20% VAT ready to WhatsApp straight to your customer. Fancy testing 2 free quotes (no signup)?`;
+  return `Hi ${greeting}, saw your ${lead.trade.toLowerCase()} work around ${lead.area} — quick one from Manchester. We built a 20-second voice-to-PDF quote app for UK trades with 20% VAT so you stop typing quotes at night.\n\nTry 3 free quotes straight from your phone (no card needed):\n${LIVE_APP_URL}\n\nCheers,\nTradeQuote AI Team`;
+}
+
+function sanitizeDiscoveredPitch(
+  rawPitch: string,
+  lead: {
+    businessName: string;
+    contactName: string;
+    trade: string;
+    area: string;
+  }
+): string {
+  const trimmed = rawPitch.trim();
+  if (!trimmed) {
+    return buildQuickPitch(lead);
+  }
+
+  let cleaned = trimmed
+    .replace(/\[Your Name\]/gi, "TradeQuote AI Team")
+    .replace(/\[Company\]/gi, "TradeQuote AI")
+    .replace(/Michael\s*\(TradeQuote AI\)/gi, "TradeQuote AI Team");
+
+  if (!cleaned.includes(LIVE_APP_URL)) {
+    if (/\nCheers,/i.test(cleaned)) {
+      cleaned = cleaned.replace(
+        /\nCheers,/i,
+        `\n\nTry 3 free quotes (no card needed):\n${LIVE_APP_URL}\n\nCheers,`
+      );
+    } else {
+      cleaned = `${cleaned}\n\nTry 3 free quotes (no card needed):\n${LIVE_APP_URL}`;
+    }
+  }
+
+  if (!/TradeQuote AI Team/i.test(cleaned)) {
+    cleaned = `${cleaned}\n\nCheers,\nTradeQuote AI Team`;
+  }
+
+  return cleaned;
 }
 
 export async function discoverUkTradeLeads(params: {
@@ -93,11 +137,22 @@ export async function discoverUkTradeLeads(params: {
 
   const ai = new GoogleGenAI({ apiKey });
   const primaryModel = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
-  const fallbackModel = "gemini-3.1-flash-lite";
+  const candidateModels = Array.from(
+    new Set([primaryModel, "gemini-2.5-flash-lite"])
+  );
 
   const prompt = `Search public UK local business listings (such as Yell, Checkatrade, MyBuilder, TrustATrader, Google Business listings, and independent trade websites) for up to ${limit} real, independent sole-trader or small-team ${trade} businesses operating in ${region}, Greater Manchester, UK.
 
 Prefer independent tradespeople who list a public UK mobile number (07...) or public business email address. Do NOT invent fake businesses or placeholder numbers.
+
+For EACH discovered business, ALSO write a tailored, friendly, zero-fluff WhatsApp/email outreach pitch in "customPitch":
+- Address the contact/business by name and reference their ${trade.toLowerCase()} work in ${region} / Greater Manchester.
+- Explain in 1-2 punchy sentences how TradeQuote AI turns a 20-second voice note in the van into a branded A4 PDF quote with 20% VAT.
+- Include the direct link ${LIVE_APP_URL} inviting them to try 3 free quotes (no card needed).
+- Never use placeholders like [Your Name] or [Company].
+- Always sign off cleanly as:
+Cheers,
+TradeQuote AI Team
 
 Return ONLY a valid JSON array (no extra commentary) where each object has:
 {
@@ -107,58 +162,100 @@ Return ONLY a valid JSON array (no extra commentary) where each object has:
   "area": "${region}",
   "phone": "string (UK phone/mobile number if listed, else empty string)",
   "email": "string (public email if listed, else empty string)",
-  "sourceUrl": "string (public website or listing URL if found, else empty string)"
+  "sourceUrl": "string (public website or listing URL if found, else empty string)",
+  "customPitch": "string (tailored outreach message including ${LIVE_APP_URL} and signed Cheers,\\nTradeQuote AI Team)"
 }`;
 
   let rawText = "";
-  try {
-    const response = await ai.models.generateContent({
-      model: primaryModel,
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: {
-        tools: [{ googleSearch: {} }],
-        temperature: 0.2,
-      },
-    });
-    rawText = response.text || "";
-  } catch (primaryErr) {
-    const errMsg =
-      primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
-    if (
-      primaryModel !== fallbackModel &&
-      (errMsg.includes("404") || errMsg.includes("NOT_FOUND"))
-    ) {
+  let modelUsed = candidateModels[0];
+  let lastError: unknown = null;
+  let allQuotaExhausted = true;
+
+  for (let i = 0; i < candidateModels.length; i += 1) {
+    const model = candidateModels[i];
+    try {
       const response = await ai.models.generateContent({
-        model: fallbackModel,
+        model,
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         config: {
           tools: [{ googleSearch: {} }],
-          temperature: 0.2,
+          temperature: 0.25,
         },
       });
       rawText = response.text || "";
-    } else {
-      await logSystemEvent({
-        severity: "WARN",
-        source: "lead-discovery",
-        message: `Google Search lead discovery failed for ${trade} in ${region}: ${errMsg}`,
-      });
-      throw primaryErr;
+      modelUsed = model;
+      lastError = null;
+      allQuotaExhausted = false;
+      break;
+    } catch (err) {
+      lastError = err;
+      const isQuota = isQuotaOrRateLimitError(err);
+      const isNotFound = isModelNotFoundError(err);
+      if (!isQuota) {
+        allQuotaExhausted = false;
+      }
+
+      const hasNextModel = i < candidateModels.length - 1;
+      if (hasNextModel && (isQuota || isNotFound)) {
+        await logSystemEvent({
+          severity: "WARN",
+          source: "lead-discovery",
+          message: `Model ${model} unavailable (${isQuota ? "429/quota" : "404"}) for ${trade} in ${region}; falling back to ${candidateModels[i + 1]}.`,
+        });
+        continue;
+      }
+      break;
     }
+  }
+
+  if (lastError) {
+    const errMsg =
+      lastError instanceof Error ? lastError.message : String(lastError);
+    await logSystemEvent({
+      severity: "WARN",
+      source: "lead-discovery",
+      message: `Google Search lead discovery failed for ${trade} in ${region}: ${errMsg}`,
+    });
+
+    if (allQuotaExhausted || isQuotaOrRateLimitError(lastError)) {
+      return {
+        region,
+        trade,
+        discovered: 0,
+        skippedDuplicates: 0,
+        warning: QUOTA_EXHAUSTED_WARNING,
+        leads: [],
+      };
+    }
+
+    throw lastError;
   }
 
   const rawItems = extractJsonArray(rawText);
   const candidates: DiscoveredLeadCandidate[] = rawItems
     .map((item) => {
       const rec = item as Record<string, unknown>;
+      const businessName = String(rec.businessName ?? "").trim();
+      const contactName = String(rec.contactName ?? "").trim();
+      const itemTrade = String(rec.trade ?? trade).trim() || trade;
+      const itemArea = String(rec.area ?? region).trim() || region;
       return {
-        businessName: String(rec.businessName ?? "").trim(),
-        contactName: String(rec.contactName ?? "").trim(),
-        trade: String(rec.trade ?? trade).trim() || trade,
-        area: String(rec.area ?? region).trim() || region,
+        businessName,
+        contactName,
+        trade: itemTrade,
+        area: itemArea,
         phone: String(rec.phone ?? "").trim(),
         email: String(rec.email ?? "").trim(),
         sourceUrl: String(rec.sourceUrl ?? "").trim() || null,
+        customPitch: sanitizeDiscoveredPitch(
+          String(rec.customPitch ?? ""),
+          {
+            businessName,
+            contactName,
+            trade: itemTrade,
+            area: itemArea,
+          }
+        ),
       };
     })
     .filter(
@@ -229,7 +326,7 @@ Return ONLY a valid JSON array (no extra commentary) where each object has:
           email: c.email,
           sourceUrl: c.sourceUrl,
           status: "NEW",
-          customPitch: buildQuickPitch(c),
+          customPitch: c.customPitch,
         },
       })
     )
@@ -244,7 +341,7 @@ Return ONLY a valid JSON array (no extra commentary) where each object has:
   await logSystemEvent({
     severity: "INFO",
     source: "lead-discovery",
-    message: `Discovered ${createdRows.length} new ${trade} leads in ${region} (${skippedDuplicates} duplicates skipped).`,
+    message: `Discovered ${createdRows.length} new ${trade} leads + pitches in ${region} via ${modelUsed} (${skippedDuplicates} duplicates skipped).`,
   });
 
   return {

@@ -286,13 +286,17 @@ export function GrowthCommandCenter({
       if (Array.isArray(data.leads) && data.leads.length > 0) {
         setLeads((prev) => [...data.leads, ...prev]);
       }
-      showToast(
-        `Discovered ${data.discovered} new ${data.trade} lead(s) in ${data.region}${
-          data.skippedDuplicates > 0
-            ? ` (${data.skippedDuplicates} duplicates skipped)`
-            : ""
-        }.`
-      );
+      if (data.warning) {
+        showToast(data.warning);
+      } else {
+        showToast(
+          `Discovered ${data.discovered} new ${data.trade} lead(s) in ${data.region}${
+            data.skippedDuplicates > 0
+              ? ` (${data.skippedDuplicates} duplicates skipped)`
+              : ""
+          }.`
+        );
+      }
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : "Could not discover leads"
