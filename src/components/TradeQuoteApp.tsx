@@ -36,6 +36,7 @@ type ActiveTab = "new" | "saved" | "settings";
 
 interface TradeQuoteAppProps {
   initialUser: UserProfile | null;
+  isAdmin?: boolean;
   initialGuestUses: number;
   initialSettings: BusinessSettingsData;
   initialQuotes: QuoteRecord[];
@@ -48,6 +49,7 @@ interface ToastState {
 
 export function TradeQuoteApp({
   initialUser,
+  isAdmin = false,
   initialGuestUses,
   initialSettings,
   initialQuotes,
@@ -380,6 +382,22 @@ export function TradeQuoteApp({
                   </button>
                 );
               })}
+
+              {isAdmin && (
+                <Link
+                  href="/admin/growth"
+                  id="nav-desktop-growth-agent"
+                  className="mt-2 flex w-full items-center justify-between rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-4 py-2.5 text-xs font-bold text-amber-300 transition hover:bg-amber-500/15"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Sparkles className="h-4 w-4 text-amber-400" />
+                    Growth Agent
+                  </span>
+                  <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] uppercase">
+                    Admin
+                  </span>
+                </Link>
+              )}
             </nav>
 
             <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 space-y-3">

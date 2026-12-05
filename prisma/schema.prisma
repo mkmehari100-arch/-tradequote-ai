@@ -15,6 +15,8 @@ model User {
   freeQuotesUsed       Int               @default(0)
   stripeCustomerId     String?           @unique
   stripeSubscriptionId String?
+  lastLifecycleEmailAt DateTime?
+  lifecycleStage       String            @default("ONBOARDED")
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
   settings             BusinessSettings?
@@ -57,4 +59,45 @@ model Quote {
 
   @@unique([userId, quoteNumber])
   @@index([userId, createdAt])
+}
+
+model GrowthLead {
+  id              String    @id @default(cuid())
+  businessName    String
+  contactName     String    @default("")
+  trade           String
+  area            String    @default("Manchester")
+  phone           String    @default("")
+  email           String    @default("")
+  status          String    @default("NEW")
+  customPitch     String    @default("")
+  lastContactedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([status, createdAt])
+}
+
+model MarketingCampaign {
+  id             String   @id @default(cuid())
+  channel        String
+  headline       String
+  bodyCopy       String
+  targetAudience String   @default("")
+  status         String   @default("READY")
+  createdAt      DateTime @default(now())
+
+  @@index([status, createdAt])
+}
+
+model SystemLog {
+  id          String   @id @default(cuid())
+  severity    String   @default("INFO")
+  source      String
+  message     String
+  aiDiagnosis String   @default("")
+  resolved    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([severity, resolved, createdAt])
 }

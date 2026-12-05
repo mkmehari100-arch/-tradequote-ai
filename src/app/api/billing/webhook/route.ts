@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { prisma } from "@/lib/prisma";
 import { getStripeClient } from "@/lib/stripe";
+import { logSystemEvent } from "@/lib/system-logger";
 
 function extractId(
   value: string | { id: string } | null | undefined
@@ -161,6 +162,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ received: true });
   } catch (error) {
     console.error("POST /api/billing/webhook error:", error);
+    const message =
+      error instanceof Error ? error.message : "Webhook handler failed.";
+    await logSystemEvent({
+      severity: "ERROR",
+      source: "/api/billing/webhook",
+      message,
+    });
     return NextResponse.json(
       { error: "Webhook handler failed." },
       { status: 500 }

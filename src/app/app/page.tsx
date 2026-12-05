@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, getGuestQuoteCount } from "@/lib/auth";
+import { isAdminEmail } from "@/lib/admin";
 import { DEFAULT_BUSINESS_SETTINGS } from "@/lib/defaults";
 import { TradeQuoteApp } from "@/components/TradeQuoteApp";
 import type {
@@ -98,6 +99,7 @@ async function WorkspaceLoader() {
   return (
     <TradeQuoteApp
       initialUser={user}
+      isAdmin={isAdminEmail(user.email)}
       initialGuestUses={0}
       initialSettings={initialSettings}
       initialQuotes={initialQuotes}

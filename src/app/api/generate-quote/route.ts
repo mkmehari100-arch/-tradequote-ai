@@ -7,6 +7,7 @@ import {
   setGuestQuoteCount,
 } from "@/lib/auth";
 import { DEFAULT_BUSINESS_SETTINGS } from "@/lib/defaults";
+import { logSystemEvent } from "@/lib/system-logger";
 import {
   FREE_QUOTES_LIMIT,
   GUEST_QUOTES_LIMIT,
@@ -378,6 +379,11 @@ Rules:
       error instanceof Error
         ? error.message
         : "Failed to generate quote with AI";
+    await logSystemEvent({
+      severity: "ERROR",
+      source: "/api/generate-quote",
+      message,
+    });
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
