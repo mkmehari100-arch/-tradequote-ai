@@ -1057,9 +1057,9 @@ export function GrowthCommandCenter({
                         </p>
                       </div>
 
-                      <p className="rounded-xl border border-white/[0.08] bg-[#06090F]/80 p-3 text-xs leading-relaxed text-slate-200">
+                      <p className="whitespace-pre-line rounded-xl border border-white/[0.08] bg-[#06090F]/80 p-3 text-xs leading-relaxed text-slate-200">
                         {currentQueueLead.customPitch ||
-                          `Hi ${currentQueueLead.contactName || currentQueueLead.businessName}, saw your ${currentQueueLead.trade.toLowerCase()} work around ${currentQueueLead.area} — quick one from Michael here in Manchester. I built a 20-second voice-to-PDF quote tool for UK trades with 20% VAT & 3 free quotes (no card needed). Want me to send over a 15-sec demo video & the link?`}
+                          `Hi ${currentQueueLead.contactName || currentQueueLead.businessName}, saw your ${currentQueueLead.trade.toLowerCase()} work around ${currentQueueLead.area} — quick one from Manchester. We built a 20-second voice-to-PDF quote app for UK trades with 20% VAT so you stop typing quotes at night.\n\nTry 3 free quotes straight from your phone (no card needed):\nhttps://tradequote-ai-xi.vercel.app\n\nCheers,\nTradeQuote AI Team`}
                       </p>
 
                       <div className="flex flex-wrap items-center gap-2">
@@ -1071,11 +1071,11 @@ export function GrowthCommandCenter({
                                   currentQueueLead.phone
                                 )}?text=${encodeURIComponent(
                                   currentQueueLead.customPitch ||
-                                    `Hi ${currentQueueLead.contactName || currentQueueLead.businessName}, saw your ${currentQueueLead.trade.toLowerCase()} work around ${currentQueueLead.area} — quick one from Michael here in Manchester. I built a 20-second voice-to-PDF quote tool for UK trades with 20% VAT & 3 free quotes (no card needed). Want me to send over a 15-sec demo video & the link?`
+                                    `Hi ${currentQueueLead.contactName || currentQueueLead.businessName}, saw your ${currentQueueLead.trade.toLowerCase()} work around ${currentQueueLead.area} — quick one from Manchester. We built a 20-second voice-to-PDF quote app for UK trades with 20% VAT so you stop typing quotes at night.\n\nTry 3 free quotes straight from your phone (no card needed):\nhttps://tradequote-ai-xi.vercel.app\n\nCheers,\nTradeQuote AI Team`
                                 )}`
                               : `https://wa.me/?text=${encodeURIComponent(
                                   currentQueueLead.customPitch ||
-                                    `Hi ${currentQueueLead.contactName || currentQueueLead.businessName}, saw your ${currentQueueLead.trade.toLowerCase()} work around ${currentQueueLead.area} — quick one from Michael here in Manchester. I built a 20-second voice-to-PDF quote tool for UK trades with 20% VAT & 3 free quotes (no card needed). Want me to send over a 15-sec demo video & the link?`
+                                    `Hi ${currentQueueLead.contactName || currentQueueLead.businessName}, saw your ${currentQueueLead.trade.toLowerCase()} work around ${currentQueueLead.area} — quick one from Manchester. We built a 20-second voice-to-PDF quote app for UK trades with 20% VAT so you stop typing quotes at night.\n\nTry 3 free quotes straight from your phone (no card needed):\nhttps://tradequote-ai-xi.vercel.app\n\nCheers,\nTradeQuote AI Team`
                                 )}`
                           }
                           target="_blank"
@@ -1235,7 +1235,7 @@ export function GrowthCommandCenter({
                   const waPhone = formatUkWhatsAppNumber(lead.phone);
                   const pitchText =
                     lead.customPitch ||
-                    `Hi ${lead.contactName || lead.businessName}, saw your ${lead.trade.toLowerCase()} work around ${lead.area} — quick one from Michael here in Manchester. I built a 20-second voice-to-PDF quote tool for UK trades with 20% VAT & 3 free quotes (no card needed). Want me to send over a 15-sec demo video & the link?`;
+                    `Hi ${lead.contactName || lead.businessName}, saw your ${lead.trade.toLowerCase()} work around ${lead.area} — quick one from Manchester. We built a 20-second voice-to-PDF quote app for UK trades with 20% VAT so you stop typing quotes at night.\n\nTry 3 free quotes straight from your phone (no card needed):\nhttps://tradequote-ai-xi.vercel.app\n\nCheers,\nTradeQuote AI Team`;
                   const waHref = waPhone
                     ? `https://wa.me/${waPhone}?text=${encodeURIComponent(pitchText)}`
                     : `https://wa.me/?text=${encodeURIComponent(pitchText)}`;
