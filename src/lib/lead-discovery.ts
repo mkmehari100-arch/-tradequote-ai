@@ -3,7 +3,7 @@ import { prisma } from "./prisma";
 import { logSystemEvent } from "./system-logger";
 import { isModelNotFoundError, isQuotaOrRateLimitError } from "./gemini";
 
-const LIVE_APP_URL = "https://tradequote-ai-xi.vercel.app";
+const LIVE_APP_URL = "https://www.gettradequote.co.uk";
 const QUOTA_EXHAUSTED_WARNING =
   "Gemini Search daily quota reached — resets tomorrow, or use Import CSV anytime";
 

@@ -1,6 +1,6 @@
 import crypto from "crypto";
 
-export const LIVE_APP_URL = "https://tradequote-ai-xi.vercel.app";
+export const LIVE_APP_URL = "https://www.gettradequote.co.uk";
 
 export function verifyAutomationAuth(request: Request): boolean {
   const expected =

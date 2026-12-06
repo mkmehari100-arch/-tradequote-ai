@@ -170,7 +170,7 @@ export async function generateLeadPitch(lead: {
   trade: string;
   area?: string;
 }): Promise<string> {
-  const LIVE_APP_URL = "https://tradequote-ai-xi.vercel.app";
+  const LIVE_APP_URL = "https://www.gettradequote.co.uk";
   const area = lead.area || "Greater Manchester";
   const fallback = `Hi ${lead.contactName || lead.businessName}, saw your ${lead.trade.toLowerCase()} work around ${area} — quick one from Manchester. We built TradeQuote AI to turn a 20-second voice note in the van into a branded A4 PDF quote with 20% VAT so you stop typing quotes at night.\n\nTry 3 free quotes straight from your phone (no card needed):\n${LIVE_APP_URL}\n\nCheers,\nTradeQuote AI Team`;
 
@@ -197,8 +197,8 @@ export async function generateLeadPitch(lead: {
   try {
     const res = await runGeminiContent({
       systemInstruction:
-        "You write short, friendly, zero-fluff UK WhatsApp/email cold outreach messages for TradeQuote AI. Address the contact/business by name and reference their trade and Greater Manchester area naturally. Explain in 1–2 punchy sentences how TradeQuote AI turns a 20-second voice note in the van into a branded A4 PDF quote with 20% VAT. Always include the direct clickable link https://tradequote-ai-xi.vercel.app inviting them to try 3 free quotes right away (no card needed). Never use bracketed placeholders like [Your Name] or [Company], and always sign off cleanly as:\nCheers,\nTradeQuote AI Team",
-      prompt: `Write a personalised outreach pitch for:\nBusiness: ${lead.businessName}\nContact: ${lead.contactName || "Owner"}\nTrade: ${lead.trade}\nArea: ${area}\n\nRequirements:\n- Address the contact/business by name and reference their trade and Greater Manchester area.\n- Explain in 1–2 punchy sentences how TradeQuote AI turns a 20-second voice note in the van into a branded A4 PDF quote with 20% VAT.\n- Include the direct clickable link https://tradequote-ai-xi.vercel.app inviting them to try 3 free quotes right away (no card needed).\n- Never use bracketed placeholders like [Your Name] or [Company], and always sign off cleanly as:\nCheers,\nTradeQuote AI Team`,
+        "You write short, friendly, zero-fluff UK WhatsApp/email cold outreach messages for TradeQuote AI. Address the contact/business by name and reference their trade and Greater Manchester area naturally. Explain in 1–2 punchy sentences how TradeQuote AI turns a 20-second voice note in the van into a branded A4 PDF quote with 20% VAT. Always include the direct clickable link https://www.gettradequote.co.uk inviting them to try 3 free quotes right away (no card needed). Never use bracketed placeholders like [Your Name] or [Company], and always sign off cleanly as:\nCheers,\nTradeQuote AI Team",
+      prompt: `Write a personalised outreach pitch for:\nBusiness: ${lead.businessName}\nContact: ${lead.contactName || "Owner"}\nTrade: ${lead.trade}\nArea: ${area}\n\nRequirements:\n- Address the contact/business by name and reference their trade and Greater Manchester area.\n- Explain in 1–2 punchy sentences how TradeQuote AI turns a 20-second voice note in the van into a branded A4 PDF quote with 20% VAT.\n- Include the direct clickable link https://www.gettradequote.co.uk inviting them to try 3 free quotes right away (no card needed).\n- Never use bracketed placeholders like [Your Name] or [Company], and always sign off cleanly as:\nCheers,\nTradeQuote AI Team`,
       temperature: 0.55,
     });
     return sanitizePitch(res?.text || fallback);

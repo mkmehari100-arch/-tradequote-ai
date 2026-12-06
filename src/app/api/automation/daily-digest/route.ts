@@ -62,7 +62,7 @@ export async function GET(request: Request) {
       `• Replies Handled (24h):${repliesHandled}`,
       `• Open System Errors:   ${openSystemErrors}`,
       ``,
-      `Command Center: https://tradequote-ai-xi.vercel.app/admin/growth`,
+      `Command Center: https://www.gettradequote.co.uk/admin/growth`,
     ].join("\n");
 
     return NextResponse.json({

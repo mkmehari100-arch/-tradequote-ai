@@ -27,9 +27,22 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://www.gettradequote.co.uk"),
   title: "TradeQuote AI — Voice-to-PDF Quotes for UK Tradespeople",
   description:
     "Turn a 20-second voice note into a branded A4 PDF quote from your van. Built for Gas Safe, NICEIC & FMB UK tradespeople with automatic 20% VAT.",
+  alternates: {
+    canonical: "https://www.gettradequote.co.uk",
+  },
+  openGraph: {
+    title: "TradeQuote AI — Voice-to-PDF Quotes for UK Tradespeople",
+    description:
+      "Turn a 20-second voice note into a branded A4 PDF quote from your van. Built for Gas Safe, NICEIC & FMB UK tradespeople with automatic 20% VAT.",
+    url: "https://www.gettradequote.co.uk",
+    siteName: "TradeQuote AI",
+    locale: "en_GB",
+    type: "website",
+  },
 };
 
 export const viewport: Viewport = {
